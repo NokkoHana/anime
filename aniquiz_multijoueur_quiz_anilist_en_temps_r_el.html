@@ -1,0 +1,2041 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AniQuiz Live — Quiz Multijoueur AniList</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Polices Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Overpass:wght@700;800;900&display=swap" rel="stylesheet">
+    <!-- Icônes FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Overpass', 'sans-serif'],
+                    },
+                    colors: {
+                        ani: {
+                            bg: '#09111c',
+                            surface: '#111c2b',
+                            surfaceLight: '#18263a',
+                            input: '#070d16',
+                            blue: '#3db4f2',
+                            blueDark: '#238bc2',
+                            purple: '#9256f3',
+                            pink: '#e85d75',
+                            green: '#4cca51',
+                            gold: '#fbbf24',
+                            text: '#edf1f5',
+                            muted: '#8ba0b8'
+                        }
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.3s ease-out forwards',
+                        'slide-up': 'slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                        'pop': 'popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { opacity: '0', transform: 'translateY(16px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        },
+                        popIn: {
+                            '0%': { opacity: '0', transform: 'scale(0.9)' },
+                            '100%': { opacity: '1', transform: 'scale(1)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #09111c;
+            color: #edf1f5;
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(61, 180, 242, 0.07) 0%, transparent 45%),
+                radial-gradient(circle at 85% 85%, rgba(146, 86, 243, 0.07) 0%, transparent 45%);
+            overflow-x: hidden;
+        }
+        ::-webkit-scrollbar { width: 7px; }
+        ::-webkit-scrollbar-track { background: #09111c; }
+        ::-webkit-scrollbar-thumb { background: #18263a; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #3db4f2; }
+        .glass-card {
+            background: rgba(17, 28, 43, 0.88);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+        }
+        .char-frame {
+            box-shadow: 0 18px 36px -8px rgba(0, 0, 0, 0.75);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between antialiased selection:bg-ani-blue selection:text-white">
+
+    <!-- ===================================================================== -->
+    <!-- EN-TÊTE GLOBAL                                                        -->
+    <!-- ===================================================================== -->
+    <header class="sticky top-0 z-40 glass-card border-b border-white/10">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <!-- Logo -->
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-ani-blue to-ani-purple flex items-center justify-center text-white font-display font-black text-xl shadow-lg shadow-ani-blue/20">
+                    A
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-display font-extrabold text-xl tracking-tight text-white">Ani<span class="text-ani-blue">Quiz</span></span>
+                        <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider rounded-full bg-ani-purple/20 text-ani-purple border border-ani-purple/30">Live</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Indicateurs de session (Salle + Son + Quitter) -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Badge Code Salon actif -->
+                <div id="header-room-badge" class="hidden items-center gap-2 px-3 py-1.5 rounded-xl bg-ani-input border border-white/10 text-xs">
+                    <span class="text-ani-muted hidden sm:inline">Salon :</span>
+                    <span id="header-room-code" class="font-mono font-bold text-ani-blue tracking-wider">---</span>
+                    <button onclick="copyRoomInvite('code')" title="Copier le code" class="text-ani-muted hover:text-white transition-colors ml-1">
+                        <i class="fa-regular fa-copy"></i>
+                    </button>
+                </div>
+
+                <!-- Bouton Son (Web Audio API) -->
+                <button id="sound-toggle-btn" onclick="toggleSound()" title="Activer/Couper les effets sonores" class="w-9 h-9 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-ani-muted hover:text-white transition-all">
+                    <i id="sound-icon" class="fa-solid fa-volume-high text-sm"></i>
+                </button>
+
+                <!-- Bouton Quitter le salon -->
+                <button id="leave-room-btn" onclick="leaveCurrentRoom()" class="hidden px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 text-xs font-bold transition-all flex items-center gap-1.5">
+                    <i class="fa-solid fa-right-from-bracket"></i>
+                    <span class="hidden sm:inline">Quitter</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- ZONE PRINCIPALE                                                       -->
+    <!-- ===================================================================== -->
+    <main class="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
+
+        <!-- Toast / Bannière d'alerte dynamique -->
+        <div id="toast-banner" class="hidden mb-6 p-4 rounded-xl border flex items-start gap-3 animate-fade-in shadow-xl" role="alert">
+            <i id="toast-icon" class="fa-solid fa-circle-info mt-0.5 text-lg"></i>
+            <div class="flex-1 text-sm">
+                <h4 id="toast-title" class="font-bold mb-0.5">Information</h4>
+                <p id="toast-message" class="opacity-90 leading-relaxed"></p>
+            </div>
+            <button onclick="hideToast()" class="text-current opacity-60 hover:opacity-100 p-1">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- VUE 0 : CONNEXION INITIALE EN COURS                               -->
+        <!-- ================================================================= -->
+        <section id="view-auth-loading" class="py-20 text-center space-y-4">
+            <div class="w-14 h-14 mx-auto rounded-full border-4 border-ani-surfaceLight border-t-ani-blue animate-spin"></div>
+            <p class="text-sm text-ani-muted font-medium">Initialisation de la connexion multijoueur...</p>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VUE 1 : ACCUEIL — PROFIL & CRÉER / REJOINDRE UN SALON             -->
+        <!-- ================================================================= -->
+        <section id="view-home" class="hidden max-w-3xl mx-auto space-y-8 animate-slide-up">
+            <div class="text-center space-y-3">
+                <h1 class="font-display text-3xl sm:text-5xl font-black text-white tracking-tight">
+                    Affrontez vos amis sur <span class="text-transparent bg-clip-text bg-gradient-to-r from-ani-blue to-ani-purple">vos animés</span>
+                </h1>
+                <p class="text-ani-muted text-sm sm:text-base max-w-xl mx-auto leading-relaxed">
+                    Créez un salon, fusionnez les listes AniList de tous les joueurs et devinez les personnages en temps réel.
+                </p>
+            </div>
+
+            <!-- Carte Profil du Joueur -->
+            <div class="glass-card rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6">
+                <div class="flex items-center justify-between border-b border-white/10 pb-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-ani-blue/15 border border-ani-blue/30 flex items-center justify-center text-ani-blue">
+                            <i class="fa-solid fa-id-card"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-display font-bold text-lg text-white">Votre Profil de Joueur</h2>
+                            <p class="text-xs text-ani-muted">Visible par les autres participants dans le salon</p>
+                        </div>
+                    </div>
+                    <span id="player-uid-badge" class="hidden sm:inline-block text-[11px] font-mono text-ani-muted bg-ani-input px-2.5 py-1 rounded-lg border border-white/5">
+                        ID: ...
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <!-- Pseudo d'affichage -->
+                    <div class="space-y-2">
+                        <label for="player-nickname" class="block text-xs font-bold uppercase tracking-wider text-ani-muted">
+                            Pseudo en jeu <span class="text-ani-pink">*</span>
+                        </label>
+                        <div class="relative">
+                            <input 
+                                type="text" 
+                                id="player-nickname" 
+                                maxlength="20"
+                                placeholder="Ex: Kirito92"
+                                class="w-full bg-ani-input text-white placeholder-ani-muted/40 rounded-xl px-4 py-3 pl-10 border border-white/10 focus:border-ani-blue focus:ring-2 focus:ring-ani-blue/30 focus:outline-none text-sm font-medium"
+                            >
+                            <i class="fa-solid fa-user-astronaut absolute left-3.5 top-1/2 -translate-y-1/2 text-ani-muted"></i>
+                        </div>
+                    </div>
+
+                    <!-- Pseudo AniList optionnel -->
+                    <div class="space-y-2">
+                        <label for="player-anilist" class="block text-xs font-bold uppercase tracking-wider text-ani-muted">
+                            Pseudo AniList <span class="text-ani-blue font-normal lowercase">(optionnel)</span>
+                        </label>
+                        <div class="relative">
+                            <input 
+                                type="text" 
+                                id="player-anilist" 
+                                maxlength="30"
+                                placeholder="Ex: Josh"
+                                class="w-full bg-ani-input text-white placeholder-ani-muted/40 rounded-xl px-4 py-3 pl-10 border border-white/10 focus:border-ani-purple focus:ring-2 focus:ring-ani-purple/30 focus:outline-none text-sm font-medium"
+                            >
+                            <i class="fa-solid fa-at absolute left-3.5 top-1/2 -translate-y-1/2 text-ani-muted"></i>
+                        </div>
+                        <p class="text-[11px] text-ani-muted">Votre liste sera automatiquement ajoutée au quiz du salon.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions : Créer ou Rejoindre -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- Créer un salon -->
+                <div class="glass-card rounded-2xl p-6 border border-ani-blue/20 hover:border-ani-blue/50 transition-all flex flex-col justify-between space-y-5">
+                    <div class="space-y-2">
+                        <div class="w-11 h-11 rounded-xl bg-ani-blue/15 text-ani-blue flex items-center justify-center text-xl mb-3">
+                            <i class="fa-solid fa-crown"></i>
+                        </div>
+                        <h3 class="font-display font-extrabold text-xl text-white">Créer un salon</h3>
+                        <p class="text-xs text-ani-muted leading-relaxed">
+                            Devenez l'hôte de la partie, configurez les règles (QCM ou saisie libre, chrono, listes) et invitez vos amis.
+                        </p>
+                    </div>
+                    <button type="button" id="create-room-btn" onclick="handleCreateRoom()" class="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-ani-blue to-ani-blueDark hover:brightness-110 text-white font-display font-bold text-sm shadow-lg shadow-ani-blue/25 transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-plus-circle"></i>
+                        <span>Créer un nouveau salon</span>
+                    </button>
+                </div>
+
+                <!-- Rejoindre un salon -->
+                <form onsubmit="handleJoinRoom(event)" class="glass-card rounded-2xl p-6 border border-ani-purple/20 hover:border-ani-purple/50 transition-all flex flex-col justify-between space-y-5">
+                    <div class="space-y-3">
+                        <div class="w-11 h-11 rounded-xl bg-ani-purple/15 text-ani-purple flex items-center justify-center text-xl mb-3">
+                            <i class="fa-solid fa-door-open"></i>
+                        </div>
+                        <h3 class="font-display font-extrabold text-xl text-white">Rejoindre un salon</h3>
+                        <div class="space-y-1.5">
+                            <label for="join-code-input" class="block text-xs font-semibold text-ani-muted">Code d'invitation</label>
+                            <input 
+                                type="text" 
+                                id="join-code-input" 
+                                placeholder="Ex: ANI-4829"
+                                maxlength="12"
+                                class="w-full bg-ani-input text-white placeholder-ani-muted/40 font-mono uppercase tracking-widest text-center text-base font-bold rounded-xl px-4 py-3 border border-white/10 focus:border-ani-purple focus:ring-2 focus:ring-ani-purple/30 focus:outline-none"
+                            >
+                        </div>
+                    </div>
+                    <button type="submit" id="join-room-btn" class="w-full py-3.5 px-5 rounded-xl bg-ani-purple hover:bg-ani-purple/90 text-white font-display font-bold text-sm shadow-lg shadow-ani-purple/25 transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-arrow-right-to-bracket"></i>
+                        <span>Rejoindre la partie</span>
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VUE 2 : LOBBY MULTIJOUEUR EN TEMPS RÉEL                           -->
+        <!-- ================================================================= -->
+        <section id="view-lobby" class="hidden space-y-6 animate-fade-in">
+            
+            <!-- Bannière Supérieure du Salon -->
+            <div class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row items-center justify-between gap-4 border border-ani-blue/20">
+                <div class="flex items-center gap-4 text-center md:text-left">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-ani-blue/20 to-ani-purple/20 border border-white/10 flex items-center justify-center text-ani-blue text-2xl shrink-0">
+                        <i class="fa-solid fa-satellite-dish animate-pulse"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-center md:justify-start gap-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-ani-muted">Code du salon</span>
+                            <span id="lobby-role-tag" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-ani-blue/15 text-ani-blue border border-ani-blue/30">Joueur</span>
+                        </div>
+                        <div id="lobby-room-code" class="font-mono text-2xl sm:text-3xl font-black text-white tracking-wider mt-0.5">
+                            ANI-0000
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Boutons de partage -->
+                <div class="flex flex-wrap items-center justify-center gap-2.5 w-full md:w-auto">
+                    <button type="button" onclick="copyRoomInvite('code')" class="flex-1 md:flex-initial px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white transition-all flex items-center justify-center gap-2">
+                        <i class="fa-regular fa-copy text-ani-blue"></i>
+                        <span>Copier le code</span>
+                    </button>
+                    <button type="button" onclick="copyRoomInvite('link')" class="flex-1 md:flex-initial px-4 py-2.5 rounded-xl bg-ani-blue/15 hover:bg-ani-blue/25 border border-ani-blue/30 text-xs font-bold text-ani-blue transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-link"></i>
+                        <span>Copier le lien d'invitation</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Grille Lobby : Joueurs (Gauche) + Paramètres (Droite) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Colonne Joueurs Connectés (5 cols) -->
+                <div class="lg:col-span-5 glass-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                            <h3 class="font-display font-bold text-lg text-white flex items-center gap-2">
+                                <i class="fa-solid fa-users text-ani-blue"></i>
+                                <span>Joueurs dans le salon</span>
+                            </h3>
+                            <span id="lobby-player-count" class="px-2.5 py-1 rounded-full bg-ani-input text-xs font-bold text-ani-blue border border-white/10">1</span>
+                        </div>
+
+                        <!-- Liste dynamique des joueurs -->
+                        <div id="lobby-players-list" class="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
+                            <!-- Injecté par JS -->
+                        </div>
+                    </div>
+
+                    <!-- Mettre à jour mon pseudo AniList depuis le lobby -->
+                    <div class="pt-3 border-t border-white/10 space-y-2">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-ani-muted">
+                            Mon compte AniList associé
+                        </label>
+                        <div class="flex gap-2">
+                            <input 
+                                type="text" 
+                                id="lobby-my-anilist-input" 
+                                placeholder="Votre pseudo AniList..."
+                                class="flex-1 bg-ani-input text-white text-xs rounded-xl px-3 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none"
+                            >
+                            <button type="button" onclick="updateMyAniListInLobby()" class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white transition-all">
+                                <i class="fa-solid fa-check"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Colonne Configuration de la Partie (7 cols) -->
+                <div class="lg:col-span-7 glass-card rounded-2xl p-5 sm:p-6 space-y-5">
+                    <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                        <h3 class="font-display font-bold text-lg text-white flex items-center gap-2">
+                            <i class="fa-solid fa-sliders text-ani-purple"></i>
+                            <span>Configuration de la partie</span>
+                        </h3>
+                        <span id="config-lock-badge" class="text-xs text-ani-muted">
+                            <i class="fa-solid fa-crown text-ani-gold mr-1"></i>Contrôlé par l'hôte
+                        </span>
+                    </div>
+
+                    <!-- Pool des comptes AniList fusionnés -->
+                    <div class="space-y-2.5 bg-ani-input/70 p-4 rounded-xl border border-white/5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-ani-blue">
+                                <i class="fa-solid fa-layer-group mr-1.5"></i>Pool de listes AniList
+                            </span>
+                            <span id="pool-count-badge" class="text-[11px] text-ani-muted">0 compte</span>
+                        </div>
+                        
+                        <!-- Tags des comptes actifs -->
+                        <div id="anilist-pool-tags" class="flex flex-wrap gap-2 min-h-[30px]">
+                            <!-- Tags injectés en JS -->
+                        </div>
+
+                        <!-- Ajout manuel réservé à l'hôte -->
+                        <div id="host-add-anilist-box" class="pt-2 flex gap-2">
+                            <input 
+                                type="text" 
+                                id="extra-anilist-input" 
+                                placeholder="Ajouter un pseudo AniList supplémentaire..."
+                                class="flex-1 bg-ani-surface text-white text-xs rounded-xl px-3.5 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none"
+                            >
+                            <button type="button" onclick="addExtraAniListUser()" class="px-4 py-2.5 rounded-xl bg-ani-blue/20 hover:bg-ani-blue/30 text-ani-blue border border-ani-blue/30 text-xs font-bold transition-all">
+                                <i class="fa-solid fa-plus mr-1"></i>Ajouter
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Statuts de listes AniList -->
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-ani-muted">Listes à inclure</label>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <label class="cursor-pointer select-none">
+                                <input type="checkbox" name="cfg-status" value="COMPLETED" checked onchange="syncHostSettingsToFirestore()" class="peer sr-only host-only-input">
+                                <div class="p-2.5 rounded-xl bg-ani-input border border-white/10 text-center text-xs font-semibold text-ani-muted peer-checked:bg-ani-blue/15 peer-checked:border-ani-blue peer-checked:text-white transition-all">
+                                    <i class="fa-solid fa-check-circle text-ani-green mr-1"></i>Terminés
+                                </div>
+                            </label>
+                            <label class="cursor-pointer select-none">
+                                <input type="checkbox" name="cfg-status" value="CURRENT" checked onchange="syncHostSettingsToFirestore()" class="peer sr-only host-only-input">
+                                <div class="p-2.5 rounded-xl bg-ani-input border border-white/10 text-center text-xs font-semibold text-ani-muted peer-checked:bg-ani-blue/15 peer-checked:border-ani-blue peer-checked:text-white transition-all">
+                                    <i class="fa-solid fa-play-circle text-ani-blue mr-1"></i>En cours
+                                </div>
+                            </label>
+                            <label class="cursor-pointer select-none">
+                                <input type="checkbox" name="cfg-status" value="PAUSED" onchange="syncHostSettingsToFirestore()" class="peer sr-only host-only-input">
+                                <div class="p-2.5 rounded-xl bg-ani-input border border-white/10 text-center text-xs font-semibold text-ani-muted peer-checked:bg-ani-blue/15 peer-checked:border-ani-blue peer-checked:text-white transition-all">
+                                    <i class="fa-solid fa-pause-circle text-ani-gold mr-1"></i>En pause
+                                </div>
+                            </label>
+                            <label class="cursor-pointer select-none">
+                                <input type="checkbox" name="cfg-status" value="PLANNING" onchange="syncHostSettingsToFirestore()" class="peer sr-only host-only-input">
+                                <div class="p-2.5 rounded-xl bg-ani-input border border-white/10 text-center text-xs font-semibold text-ani-muted peer-checked:bg-ani-blue/15 peer-checked:border-ani-blue peer-checked:text-white transition-all">
+                                    <i class="fa-solid fa-clock text-ani-purple mr-1"></i>À voir
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Paramètres numériques & Mode -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-ani-muted">Mode de jeu</label>
+                            <select id="cfg-mode" onchange="syncHostSettingsToFirestore()" class="host-only-input w-full bg-ani-input text-white rounded-xl px-3.5 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none text-xs font-semibold">
+                                <option value="qcm">QCM (4 choix)</option>
+                                <option value="text">Saisie Libre (Orthographe souple)</option>
+                            </select>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-ani-muted">Personnages</label>
+                            <select id="cfg-role" onchange="syncHostSettingsToFirestore()" class="host-only-input w-full bg-ani-input text-white rounded-xl px-3.5 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none text-xs font-semibold">
+                                <option value="ALL">Principaux & Secondaires</option>
+                                <option value="MAIN">Principaux uniquement</option>
+                            </select>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-ani-muted">Nombre de manches</label>
+                            <select id="cfg-rounds" onchange="syncHostSettingsToFirestore()" class="host-only-input w-full bg-ani-input text-white rounded-xl px-3.5 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none text-xs font-semibold">
+                                <option value="5">5 manches</option>
+                                <option value="10" selected>10 manches</option>
+                                <option value="15">15 manches</option>
+                                <option value="20">20 manches</option>
+                            </select>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-ani-muted">Temps par manche</label>
+                            <select id="cfg-duration" onchange="syncHostSettingsToFirestore()" class="host-only-input w-full bg-ani-input text-white rounded-xl px-3.5 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none text-xs font-semibold">
+                                <option value="10">10 secondes (Speed)</option>
+                                <option value="15" selected>15 secondes (Normal)</option>
+                                <option value="20">20 secondes (Confort)</option>
+                                <option value="30">30 secondes (Détente)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Bouton de démarrage (Hôte) ou Message d'attente (Invité) -->
+                    <div class="pt-2">
+                        <button type="button" id="host-start-game-btn" onclick="startMultiplayerGame()" class="hidden w-full py-4 px-6 rounded-xl bg-gradient-to-r from-ani-blue to-ani-purple hover:brightness-110 text-white font-display font-extrabold text-base shadow-lg shadow-ani-blue/25 transition-all flex items-center justify-center gap-2.5">
+                            <i class="fa-solid fa-play"></i>
+                            <span>Lancer la partie pour tout le monde</span>
+                        </button>
+
+                        <div id="guest-waiting-banner" class="hidden p-4 rounded-xl bg-ani-input border border-white/10 text-center text-sm text-ani-muted flex items-center justify-center gap-3">
+                            <i class="fa-solid fa-hourglass-half text-ani-blue animate-spin"></i>
+                            <span>En attente que l'hôte lance la partie...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VUE 3 : CHARGEMENT DU DECK PAR L'HÔTE (SYNCHRONISÉ)               -->
+        <!-- ================================================================= -->
+        <section id="view-building" class="hidden py-16 text-center space-y-6 animate-fade-in">
+            <div class="relative w-20 h-20 mx-auto">
+                <div class="absolute inset-0 rounded-full border-4 border-ani-surfaceLight"></div>
+                <div class="absolute inset-0 rounded-full border-4 border-t-ani-blue border-r-ani-purple animate-spin"></div>
+                <div class="absolute inset-0 flex items-center justify-center text-ani-blue text-2xl">
+                    <i class="fa-solid fa-cloud-arrow-down"></i>
+                </div>
+            </div>
+            <div class="space-y-2 max-w-md mx-auto">
+                <h2 class="font-display text-2xl font-extrabold text-white">Préparation du Quiz...</h2>
+                <p id="building-status-text" class="text-sm text-ani-muted">L'hôte récupère les personnages depuis AniList pour tous les joueurs.</p>
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VUE 4 : ARÈNE DE JEU EN DIRECT (MANCHE + LEADERBOARD LIVE)        -->
+        <!-- ================================================================= -->
+        <section id="view-game" class="hidden space-y-5 animate-fade-in">
+            
+            <!-- Barre de Chrono et Numéro de Manche -->
+            <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-3">
+                <div class="flex items-center justify-between text-xs sm:text-sm font-bold">
+                    <div class="flex items-center gap-2.5">
+                        <span class="px-3 py-1 rounded-lg bg-ani-blue/15 text-ani-blue border border-ani-blue/30">
+                            Manche <span id="game-round-num">1</span> / <span id="game-round-total">10</span>
+                        </span>
+                        <span id="game-phase-badge" class="text-ani-muted hidden sm:inline">En cours</span>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-stopwatch text-ani-gold"></i>
+                        <span id="game-timer-text" class="font-mono text-lg sm:text-xl font-black text-white">15.0s</span>
+                    </div>
+                </div>
+
+                <!-- Barre de progression du temps -->
+                <div class="w-full h-2.5 bg-ani-input rounded-full overflow-hidden border border-white/5">
+                    <div id="game-timer-bar" class="h-full bg-gradient-to-r from-ani-green via-ani-blue to-ani-purple transition-all duration-100 rounded-full" style="width: 100%"></div>
+                </div>
+            </div>
+
+            <!-- Disposition principale : Zone Question (8 cols) + Live Leaderboard (4 cols) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                
+                <!-- ZONE DE QUESTION / RÉVÉLATION (8 cols) -->
+                <div class="lg:col-span-8 glass-card rounded-2xl p-5 sm:p-7 shadow-2xl">
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                        
+                        <!-- Portrait du Personnage -->
+                        <div class="md:col-span-5 flex flex-col items-center">
+                            <div class="relative w-48 sm:w-56 aspect-[2/3] rounded-2xl overflow-hidden bg-ani-input border-2 border-white/10 char-frame">
+                                <img 
+                                    id="game-char-img" 
+                                    src="" 
+                                    alt="Personnage" 
+                                    class="w-full h-full object-cover object-center"
+                                    onerror="this.src='https://placehold.co/400x600/111c2b/3db4f2?text=AniQuiz'"
+                                >
+                                <div id="game-owner-tag" class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-md text-[11px] font-semibold text-ani-muted border border-white/10">
+                                    <i class="fa-solid fa-list text-ani-blue mr-1"></i><span>Liste</span>
+                                </div>
+                            </div>
+
+                            <!-- Bouton Indice (Animé d'origine) -->
+                            <div class="mt-3.5 w-full max-w-[224px]">
+                                <button type="button" id="game-hint-btn" onclick="useRoundHint()" class="w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-ani-muted hover:text-white transition-all flex items-center justify-center gap-1.5">
+                                    <i class="fa-regular fa-lightbulb text-ani-gold"></i>
+                                    <span>Indice : Animé (-30% pts)</span>
+                                </button>
+                                <div id="game-hint-display" class="hidden mt-2 p-2.5 rounded-xl bg-ani-gold/10 border border-ani-gold/30 text-amber-200 text-xs font-semibold text-center animate-fade-in">
+                                    <i class="fa-solid fa-film mr-1"></i><span id="game-hint-text"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Zone d'Interaction & Révélation -->
+                        <div class="md:col-span-7 space-y-5">
+                            <div>
+                                <span class="text-[11px] font-extrabold uppercase tracking-wider text-ani-blue">Qui est ce personnage ?</span>
+                                <h2 id="game-prompt-title" class="font-display text-xl sm:text-2xl font-extrabold text-white mt-0.5">
+                                    Trouvez son nom avant la fin du chrono !
+                                </h2>
+                            </div>
+
+                            <!-- 1. Interface QCM -->
+                            <div id="game-qcm-grid" class="grid grid-cols-1 gap-2.5">
+                                <!-- Boutons injectés en JS -->
+                            </div>
+
+                            <!-- 2. Interface Saisie Libre -->
+                            <form id="game-text-form" onsubmit="submitTextGuess(event)" class="hidden space-y-3">
+                                <input 
+                                    type="text" 
+                                    id="game-text-input" 
+                                    autocomplete="off"
+                                    placeholder="Tapez le nom ou prénom..."
+                                    class="w-full bg-ani-input text-white placeholder-ani-muted/40 rounded-xl px-4 py-3.5 border border-white/15 focus:border-ani-purple focus:ring-2 focus:ring-ani-purple/30 focus:outline-none text-base font-medium"
+                                >
+                                <button type="submit" id="game-text-submit" class="w-full py-3 px-5 rounded-xl bg-ani-purple hover:bg-ani-purple/90 text-white font-display font-bold text-sm shadow-lg shadow-ani-purple/25 transition-all">
+                                    <i class="fa-solid fa-paper-plane mr-2"></i>Envoyer ma réponse
+                                </button>
+                            </form>
+
+                            <!-- 3. État d'attente après avoir répondu (avant révélation) -->
+                            <div id="game-answered-wait" class="hidden p-4 rounded-xl bg-ani-blue/10 border border-ani-blue/30 text-center space-y-1.5 animate-pop">
+                                <div class="text-ani-blue font-bold text-sm flex items-center justify-center gap-2">
+                                    <i class="fa-solid fa-circle-check"></i>
+                                    <span>Réponse enregistrée !</span>
+                                </div>
+                                <p class="text-xs text-ani-muted">En attente des autres joueurs ou de la fin du chrono...</p>
+                            </div>
+
+                            <!-- 4. Panneau de Révélation entre les manches -->
+                            <div id="game-reveal-panel" class="hidden p-4 rounded-xl border space-y-3 animate-slide-up">
+                                <div class="flex items-start gap-3">
+                                    <div id="reveal-status-icon" class="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 mt-0.5"></div>
+                                    <div class="space-y-1 min-w-0">
+                                        <h3 id="reveal-status-title" class="font-display font-extrabold text-base"></h3>
+                                        <p class="text-sm text-white">
+                                            Réponse : <strong id="reveal-char-name" class="text-ani-blue"></strong>
+                                        </p>
+                                        <p class="text-xs text-ani-muted truncate">
+                                            Animé : <span id="reveal-anime-name" class="text-white/90"></span>
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <!-- Badge du joueur le plus rapide sur cette manche -->
+                                <div id="reveal-fastest-box" class="hidden px-3 py-2 rounded-lg bg-ani-gold/10 border border-ani-gold/30 text-xs text-amber-200 flex items-center gap-2">
+                                    <i class="fa-solid fa-bolt text-ani-gold"></i>
+                                    <span id="reveal-fastest-text"></span>
+                                </div>
+
+                                <div class="text-[11px] text-center text-ani-muted pt-1">
+                                    Prochaine manche dans quelques instants...
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CLASSEMENT EN DIRECT (LIVE LEADERBOARD - 4 cols) -->
+                <aside class="lg:col-span-4 glass-card rounded-2xl p-5 space-y-4">
+                    <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                        <h3 class="font-display font-bold text-base text-white flex items-center gap-2">
+                            <i class="fa-solid fa-ranking-star text-ani-gold"></i>
+                            <span>Classement en direct</span>
+                        </h3>
+                        <span class="text-[11px] text-ani-muted">Temps réel</span>
+                    </div>
+
+                    <div id="live-leaderboard-list" class="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                        <!-- Lignes joueurs injectées en JS -->
+                    </div>
+                </aside>
+
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- VUE 5 : PODIUM & RÉSULTATS FINAUX                                 -->
+        <!-- ================================================================= -->
+        <section id="view-podium" class="hidden space-y-8 animate-slide-up">
+            
+            <!-- Carte Podium -->
+            <div class="glass-card rounded-2xl p-6 sm:p-10 text-center space-y-8 relative overflow-hidden">
+                <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-ani-blue via-ani-purple to-ani-gold"></div>
+
+                <div class="space-y-2">
+                    <span class="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-ani-gold/15 text-ani-gold border border-ani-gold/30">
+                        <i class="fa-solid fa-trophy mr-1"></i>Partie Terminée
+                    </span>
+                    <h2 class="font-display text-3xl sm:text-4xl font-black text-white">Podium Final</h2>
+                </div>
+
+                <!-- Podium Visuel Top 3 -->
+                <div id="podium-stage" class="flex items-end justify-center gap-3 sm:gap-6 pt-4 max-w-xl mx-auto">
+                    <!-- Marches du podium injectées en JS -->
+                </div>
+
+                <!-- Classement complet & Stats -->
+                <div class="max-w-2xl mx-auto text-left space-y-2.5 pt-2">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-ani-muted px-1">Classement complet & Statistiques</h3>
+                    <div id="final-standings-list" class="space-y-2">
+                        <!-- Lignes injectées en JS -->
+                    </div>
+                </div>
+
+                <!-- Boutons Fin de Partie -->
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4 border-t border-white/10">
+                    <button type="button" id="replay-room-btn" onclick="resetRoomToLobby()" class="hidden w-full sm:w-auto px-6 py-3.5 rounded-xl bg-gradient-to-r from-ani-blue to-ani-purple hover:brightness-110 text-white font-display font-bold text-sm shadow-lg shadow-ani-blue/25 transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-rotate-right"></i>
+                        <span>Rejouer dans ce salon</span>
+                    </button>
+                    <div id="guest-podium-wait" class="hidden text-xs text-ani-muted py-2">
+                        L'hôte peut relancer une nouvelle partie dans ce salon à tout moment.
+                    </div>
+                    <button type="button" onclick="leaveCurrentRoom()" class="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white font-display font-bold text-sm transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-house"></i>
+                        <span>Retour à l'accueil</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Récapitulatif de tous les personnages de la partie -->
+            <div class="space-y-4">
+                <h3 class="font-display text-xl font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-images text-ani-blue"></i>
+                    <span>Personnages de la partie</span>
+                </h3>
+                <div id="final-characters-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                    <!-- Cartes récapitulatives injectées en JS -->
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- Pied de page -->
+    <footer class="border-t border-white/5 py-5 text-center text-xs text-ani-muted">
+        <p>AniQuiz Live — Propulsé par l'API GraphQL d'<a href="https://anilist.co" target="_blank" rel="noopener" class="text-ani-blue hover:underline">AniList</a> &amp; synchronisation temps réel.</p>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- SCRIPT PRINCIPAL (FIREBASE + ANILIST + LOGIQUE MULTIJOUEUR)           -->
+    <!-- ===================================================================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { 
+            getFirestore, doc, getDoc, setDoc, updateDoc, deleteField,
+            onSnapshot, serverTimestamp 
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // =================================================================
+        // INITIALISATION FIREBASE (RÈGLES STRICTES)
+        // =================================================================
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' 
+            ? JSON.parse(__firebase_config) 
+            : { apiKey: "demo", authDomain: "demo.firebaseapp.com", projectId: "demo" };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // =================================================================
+        // ÉTAT LOCAL DU CLIENT
+        // =================================================================
+        const client = {
+            user: null,
+            uid: null,
+            nickname: '',
+            aniListName: '',
+            roomCode: null,
+            roomData: null,
+            unsubscribeRoom: null,
+            timerInterval: null,
+            hostTransitionTimeout: null,
+            lastRenderedRoundKey: null,
+            localHintUsed: false,
+            localSubmitted: false,
+            soundEnabled: true,
+            audioCtx: null
+        };
+
+        const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
+        const REVEAL_DURATION_MS = 4500; // 4.5s de révélation entre les manches
+
+        // Requête GraphQL AniList
+        const ANILIST_QUERY = `
+            query ($userName: String, $statuses: [MediaListStatus]) {
+                MediaListCollection(userName: $userName, type: ANIME, status_in: $statuses) {
+                    lists {
+                        entries {
+                            media {
+                                id
+                                title { romaji english }
+                                characters(sort: [ROLE, FAVOURITES_DESC], perPage: 10) {
+                                    edges {
+                                        role
+                                        node {
+                                            id
+                                            name { full alternative }
+                                            image { large }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        `;
+
+        // =================================================================
+        // AUTHENTIFICATION AU DÉMARRAGE (RÈGLE 3)
+        // =================================================================
+        async function initAuth() {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("Erreur d'authentification:", err);
+                showToast("Erreur de connexion", "Impossible de se connecter au serveur multijoueur.", "error");
+            }
+        }
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                client.user = user;
+                client.uid = user.uid;
+                document.getElementById('player-uid-badge').textContent = `ID: ${user.uid.slice(0, 8)}...`;
+
+                // Vérifier si un code salon est présent dans l'URL (?room=ANI-XXXX)
+                const urlParams = new URLSearchParams(window.location.search);
+                const roomFromUrl = urlParams.get('room');
+                if (roomFromUrl) {
+                    document.getElementById('join-code-input').value = roomFromUrl.toUpperCase();
+                }
+
+                // Générer un pseudo par défaut sympathique si vide
+                const nickInput = document.getElementById('player-nickname');
+                if (!nickInput.value) {
+                    nickInput.value = `Joueur_${user.uid.slice(0, 4).toUpperCase()}`;
+                }
+
+                switchView('home');
+            }
+        });
+
+        initAuth();
+
+        // =================================================================
+        // EFFETS SONORES (WEB AUDIO API SANS FICHIERS EXTERNES)
+        // =================================================================
+        function playSound(type) {
+            if (!client.soundEnabled) return;
+            try {
+                if (!client.audioCtx) {
+                    client.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                const ctx = client.audioCtx;
+                if (ctx.state === 'suspended') ctx.resume();
+
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                const now = ctx.currentTime;
+                if (type === 'correct') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, now); // Do5
+                    osc.frequency.setValueAtTime(659.25, now + 0.09); // Mi5
+                    osc.frequency.setValueAtTime(783.99, now + 0.18); // Sol5
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                    osc.start(now);
+                    osc.stop(now + 0.4);
+                } else if (type === 'wrong') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.linearRampToValueAtTime(140, now + 0.25);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } else if (type === 'tick') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(880, now);
+                    gain.gain.setValueAtTime(0.06, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+                    osc.start(now);
+                    osc.stop(now + 0.06);
+                } else if (type === 'join') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.setValueAtTime(587.33, now + 0.08);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                    osc.start(now);
+                    osc.stop(now + 0.22);
+                }
+            } catch (e) {
+                // Ignorer si l'audio est bloqué par le navigateur
+            }
+        }
+
+        window.toggleSound = function() {
+            client.soundEnabled = !client.soundEnabled;
+            const icon = document.getElementById('sound-icon');
+            icon.className = client.soundEnabled ? 'fa-solid fa-volume-high text-sm text-ani-blue' : 'fa-solid fa-volume-xmark text-sm text-ani-muted';
+        };
+
+        // =================================================================
+        // UTILITAIRES UI & NAVIGATION
+        // =================================================================
+        function switchView(viewId) {
+            const views = ['view-auth-loading', 'view-home', 'view-lobby', 'view-building', 'view-game', 'view-podium'];
+            views.forEach(v => document.getElementById(v).classList.add('hidden'));
+            document.getElementById(`view-${viewId}`).classList.remove('hidden');
+
+            const inRoom = ['lobby', 'building', 'game', 'podium'].includes(viewId);
+            const roomBadge = document.getElementById('header-room-badge');
+            const leaveBtn = document.getElementById('leave-room-btn');
+
+            if (inRoom && client.roomCode) {
+                roomBadge.classList.remove('hidden');
+                roomBadge.classList.add('flex');
+                leaveBtn.classList.remove('hidden');
+                document.getElementById('header-room-code').textContent = client.roomCode;
+            } else {
+                roomBadge.classList.add('hidden');
+                roomBadge.classList.remove('flex');
+                leaveBtn.classList.add('hidden');
+            }
+        }
+
+        window.showToast = function(title, message, type = 'info') {
+            const banner = document.getElementById('toast-banner');
+            const icon = document.getElementById('toast-icon');
+            document.getElementById('toast-title').textContent = title;
+            document.getElementById('toast-message').textContent = message;
+
+            banner.className = 'mb-6 p-4 rounded-xl border flex items-start gap-3 animate-fade-in shadow-xl';
+            if (type === 'error') {
+                banner.classList.add('bg-red-500/15', 'border-red-500/40', 'text-red-200');
+                icon.className = 'fa-solid fa-circle-exclamation mt-0.5 text-lg text-red-400';
+            } else if (type === 'success') {
+                banner.classList.add('bg-green-500/15', 'border-green-500/40', 'text-green-200');
+                icon.className = 'fa-solid fa-circle-check mt-0.5 text-lg text-green-400';
+            } else {
+                banner.classList.add('bg-ani-blue/15', 'border-ani-blue/40', 'text-blue-100');
+                icon.className = 'fa-solid fa-circle-info mt-0.5 text-lg text-ani-blue';
+            }
+            banner.classList.remove('hidden');
+        };
+
+        window.hideToast = function() {
+            document.getElementById('toast-banner').classList.add('hidden');
+        };
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        window.copyRoomInvite = function(mode) {
+            if (!client.roomCode) return;
+            let textToCopy = client.roomCode;
+            if (mode === 'link') {
+                const url = new URL(window.location.href);
+                url.searchParams.set('room', client.roomCode);
+                textToCopy = url.toString();
+            }
+
+            // Méthode compatible iFrame (document.execCommand)
+            const tempInput = document.createElement('textarea');
+            tempInput.value = textToCopy;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+
+            showToast(
+                mode === 'link' ? 'Lien copié !' : 'Code copié !',
+                mode === 'link' ? 'Partagez ce lien avec vos amis pour rejoindre directement le salon.' : `Code ${client.roomCode} copié dans le presse-papier.`,
+                'success'
+            );
+        };
+
+        // =================================================================
+        // FIRESTORE : CRÉATION, REJOINDRE & SYNCHRONISATION DE SALON
+        // =================================================================
+        function getRoomDocRef(code) {
+            // RÈGLE 1 : Chemin public strict /artifacts/{appId}/public/data/rooms/{code}
+            return doc(db, 'artifacts', appId, 'public', 'data', 'rooms', code);
+        }
+
+        function generateRoomCode() {
+            const digits = Math.floor(1000 + Math.random() * 9000);
+            return `ANI-${digits}`;
+        }
+
+        function readPlayerProfileInputs() {
+            const nick = document.getElementById('player-nickname').value.trim();
+            const ani = document.getElementById('player-anilist').value.trim();
+            if (!nick) {
+                showToast('Pseudo requis', 'Veuillez entrer un pseudo de joueur avant de continuer.', 'error');
+                return false;
+            }
+            client.nickname = nick;
+            client.aniListName = ani;
+            return true;
+        }
+
+        window.handleCreateRoom = async function() {
+            if (!client.user) return;
+            hideToast();
+            if (!readPlayerProfileInputs()) return;
+
+            const btn = document.getElementById('create-room-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner animate-spin"></i><span>Création...</span>';
+
+            try {
+                const code = generateRoomCode();
+                const roomRef = getRoomDocRef(code);
+
+                const initialRoomData = {
+                    code: code,
+                    hostId: client.uid,
+                    status: 'lobby', // 'lobby' | 'building' | 'playing' | 'revealing' | 'finished'
+                    createdAt: Date.now(),
+                    settings: {
+                        extraAniListUsers: [],
+                        statuses: ['COMPLETED', 'CURRENT'],
+                        roleFilter: 'ALL',
+                        mode: 'qcm',
+                        totalRounds: 10,
+                        roundDuration: 15
+                    },
+                    players: {
+                        [client.uid]: {
+                            uid: client.uid,
+                            nickname: client.nickname,
+                            aniListName: client.aniListName || '',
+                            score: 0,
+                            correctCount: 0,
+                            totalTimeMs: 0,
+                            answeredCount: 0,
+                            joinedAt: Date.now()
+                        }
+                    },
+                    questions: [],
+                    currentRound: 0,
+                    roundStartedAt: 0,
+                    roundAnswers: {}
+                };
+
+                await setDoc(roomRef, initialRoomData);
+                subscribeToRoom(code);
+                playSound('join');
+            } catch (err) {
+                console.error("Erreur création salon:", err);
+                showToast('Erreur', "Impossible de créer le salon. Vérifiez votre connexion.", 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-plus-circle"></i><span>Créer un nouveau salon</span>';
+            }
+        };
+
+        window.handleJoinRoom = async function(e) {
+            e.preventDefault();
+            if (!client.user) return;
+            hideToast();
+            if (!readPlayerProfileInputs()) return;
+
+            let rawCode = document.getElementById('join-code-input').value.trim().toUpperCase();
+            if (!rawCode) {
+                showToast('Code manquant', 'Entrez le code du salon (ex: ANI-4829).', 'error');
+                return;
+            }
+            if (!rawCode.startsWith('ANI-') && /^\d{4}$/.test(rawCode)) {
+                rawCode = `ANI-${rawCode}`;
+            }
+
+            const btn = document.getElementById('join-room-btn');
+            btn.disabled = true;
+
+            try {
+                const roomRef = getRoomDocRef(rawCode);
+                const snap = await getDoc(roomRef);
+
+                if (!snap.exists()) {
+                    showToast('Salon introuvable', `Aucun salon actif ne porte le code "${rawCode}".`, 'error');
+                    btn.disabled = false;
+                    return;
+                }
+
+                const data = snap.data();
+                if (data.status !== 'lobby' && (!data.players || !data.players[client.uid])) {
+                    showToast('Partie déjà en cours', 'Ce salon a déjà démarré sa partie. Attendez la fin de celle-ci.', 'error');
+                    btn.disabled = false;
+                    return;
+                }
+
+                // Ajouter ou mettre à jour le joueur dans le salon
+                await updateDoc(roomRef, {
+                    [`players.${client.uid}`]: {
+                        uid: client.uid,
+                        nickname: client.nickname,
+                        aniListName: client.aniListName || '',
+                        score: 0,
+                        correctCount: 0,
+                        totalTimeMs: 0,
+                        answeredCount: 0,
+                        joinedAt: Date.now()
+                    }
+                });
+
+                subscribeToRoom(rawCode);
+                playSound('join');
+            } catch (err) {
+                console.error("Erreur pour rejoindre:", err);
+                showToast('Erreur', "Impossible de rejoindre ce salon.", 'error');
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        window.leaveCurrentRoom = async function() {
+            if (client.unsubscribeRoom) {
+                client.unsubscribeRoom();
+                client.unsubscribeRoom = null;
+            }
+            clearInterval(client.timerInterval);
+            clearTimeout(client.hostTransitionTimeout);
+
+            const code = client.roomCode;
+            const data = client.roomData;
+
+            if (code && data && client.user) {
+                try {
+                    const roomRef = getRoomDocRef(code);
+                    const remainingUids = Object.keys(data.players || {}).filter(id => id !== client.uid);
+                    const updates = {
+                        [`players.${client.uid}`]: deleteField()
+                    };
+                    // Transférer le rôle d'hôte si l'hôte quitte le salon
+                    if (data.hostId === client.uid && remainingUids.length > 0) {
+                        updates.hostId = remainingUids[0];
+                    }
+                    await updateDoc(roomRef, updates);
+                } catch (e) {
+                    console.warn("Erreur nettoyage départ:", e);
+                }
+            }
+
+            client.roomCode = null;
+            client.roomData = null;
+            client.lastRenderedRoundKey = null;
+            switchView('home');
+        };
+
+        /**
+         * Écoute temps réel du document Firestore de la salle
+         */
+        function subscribeToRoom(code) {
+            if (client.unsubscribeRoom) client.unsubscribeRoom();
+            client.roomCode = code;
+            const roomRef = getRoomDocRef(code);
+
+            client.unsubscribeRoom = onSnapshot(roomRef, (docSnap) => {
+                if (!docSnap.exists()) {
+                    showToast('Salon fermé', 'Ce salon a été fermé.', 'info');
+                    leaveCurrentRoom();
+                    return;
+                }
+
+                const data = docSnap.data();
+                client.roomData = data;
+                handleRoomStateUpdate(data);
+            }, (error) => {
+                console.error("Erreur onSnapshot salon:", error);
+                showToast('Erreur de synchronisation', 'Connexion perdue avec le salon.', 'error');
+            });
+        }
+
+        // =================================================================
+        // ROUTEUR D'ÉTAT EN TEMPS RÉEL (LOBBY / BUILDING / GAME / PODIUM)
+        // =================================================================
+        function handleRoomStateUpdate(room) {
+            const isHost = room.hostId === client.uid;
+
+            if (room.status === 'lobby') {
+                clearInterval(client.timerInterval);
+                clearTimeout(client.hostTransitionTimeout);
+                client.lastRenderedRoundKey = null;
+                switchView('lobby');
+                renderLobby(room, isHost);
+            } 
+            else if (room.status === 'building') {
+                switchView('building');
+            } 
+            else if (room.status === 'playing' || room.status === 'revealing') {
+                switchView('game');
+                renderGameScreen(room, isHost);
+            } 
+            else if (room.status === 'finished') {
+                clearInterval(client.timerInterval);
+                clearTimeout(client.hostTransitionTimeout);
+                switchView('podium');
+                renderPodiumScreen(room, isHost);
+            }
+        }
+
+        // =================================================================
+        // RENDU & ACTIONS DU LOBBY
+        // =================================================================
+        function getMergedAniListPool(room) {
+            const set = new Set();
+            // 1. Pseudos AniList associés par les joueurs du salon
+            Object.values(room.players || {}).forEach(p => {
+                if (p.aniListName && p.aniListName.trim()) {
+                    set.add(p.aniListName.trim());
+                }
+            });
+            // 2. Pseudos supplémentaires ajoutés par l'hôte
+            (room.settings?.extraAniListUsers || []).forEach(u => {
+                if (u && u.trim()) set.add(u.trim());
+            });
+            return Array.from(set);
+        }
+
+        function renderLobby(room, isHost) {
+            document.getElementById('lobby-room-code').textContent = room.code;
+            const roleTag = document.getElementById('lobby-role-tag');
+            roleTag.textContent = isHost ? 'Vous êtes l’Hôte' : 'Joueur';
+            roleTag.className = isHost 
+                ? 'px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-ani-gold/20 text-ani-gold border border-ani-gold/30'
+                : 'px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-ani-blue/15 text-ani-blue border border-ani-blue/30';
+
+            // 1. Liste des joueurs
+            const players = Object.values(room.players || {}).sort((a, b) => a.joinedAt - b.joinedAt);
+            document.getElementById('lobby-player-count').textContent = `${players.length} joueur${players.length > 1 ? 's' : ''}`;
+
+            const listEl = document.getElementById('lobby-players-list');
+            listEl.innerHTML = '';
+
+            players.forEach(p => {
+                const playerIsHost = p.uid === room.hostId;
+                const isMe = p.uid === client.uid;
+                const hasAniList = Boolean(p.aniListName && p.aniListName.trim());
+
+                const row = document.createElement('div');
+                row.className = `p-3 rounded-xl border ${isMe ? 'bg-ani-blue/10 border-ani-blue/30' : 'bg-ani-input border-white/5'} flex items-center justify-between gap-2`;
+                row.innerHTML = `
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-9 h-9 rounded-lg ${playerIsHost ? 'bg-ani-gold/20 text-ani-gold' : 'bg-white/5 text-ani-blue'} font-display font-extrabold text-sm flex items-center justify-center shrink-0">
+                            ${escapeHtml(p.nickname.slice(0, 2).toUpperCase())}
+                        </div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-bold text-sm text-white truncate">${escapeHtml(p.nickname)}</span>
+                                ${isMe ? '<span class="text-[10px] text-ani-blue font-semibold">(Vous)</span>' : ''}
+                                ${playerIsHost ? '<span class="px-1.5 py-0.5 rounded bg-ani-gold/20 text-ani-gold text-[10px] font-extrabold"><i class="fa-solid fa-crown mr-0.5"></i>Hôte</span>' : ''}
+                            </div>
+                            <div class="text-xs text-ani-muted truncate">
+                                ${hasAniList 
+                                    ? `<span class="text-ani-green"><i class="fa-solid fa-circle-check mr-1"></i>AniList : @${escapeHtml(p.aniListName)}</span>` 
+                                    : `<span class="opacity-60"><i class="fa-regular fa-circle mr-1"></i>Aucune liste associée</span>`}
+                            </div>
+                        </div>
+                    </div>
+                `;
+                listEl.appendChild(row);
+            });
+
+            // Pré-remplir le champ mon AniList si pas en train d'être édité
+            const myAniInput = document.getElementById('lobby-my-anilist-input');
+            if (document.activeElement !== myAniInput && room.players[client.uid]) {
+                myAniInput.value = room.players[client.uid].aniListName || '';
+            }
+
+            // 2. Pool de pseudos AniList fusionnés
+            const mergedPool = getMergedAniListPool(room);
+            document.getElementById('pool-count-badge').textContent = `${mergedPool.length} compte${mergedPool.length > 1 ? 's' : ''}`;
+            
+            const tagsContainer = document.getElementById('anilist-pool-tags');
+            tagsContainer.innerHTML = '';
+
+            if (mergedPool.length === 0) {
+                tagsContainer.innerHTML = `<span class="text-xs text-ani-muted italic">Aucun pseudo AniList dans le pool pour l'instant.</span>`;
+            } else {
+                const extraUsers = room.settings?.extraAniListUsers || [];
+                mergedPool.forEach(aniUser => {
+                    const isExtra = extraUsers.includes(aniUser);
+                    const tag = document.createElement('span');
+                    tag.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-ani-surface border border-ani-blue/30 text-xs font-semibold text-white';
+                    tag.innerHTML = `
+                        <i class="fa-solid fa-at text-ani-blue text-[10px]"></i>
+                        <span>${escapeHtml(aniUser)}</span>
+                        ${(isHost && isExtra) ? `<button type="button" onclick="removeExtraAniListUser('${escapeHtml(aniUser)}')" class="text-ani-muted hover:text-red-400 ml-1"><i class="fa-solid fa-xmark"></i></button>` : ''}
+                    `;
+                    tagsContainer.appendChild(tag);
+                });
+            }
+
+            // 3. Synchronisation des contrôles de paramètres
+            const settings = room.settings || {};
+            document.querySelectorAll('input[name="cfg-status"]').forEach(cb => {
+                cb.checked = (settings.statuses || []).includes(cb.value);
+            });
+            document.getElementById('cfg-mode').value = settings.mode || 'qcm';
+            document.getElementById('cfg-role').value = settings.roleFilter || 'ALL';
+            document.getElementById('cfg-rounds').value = String(settings.totalRounds || 10);
+            document.getElementById('cfg-duration').value = String(settings.roundDuration || 15);
+
+            // Verrouillage des contrôles pour les non-hôtes
+            document.querySelectorAll('.host-only-input').forEach(el => {
+                el.disabled = !isHost;
+            });
+
+            const addAniBox = document.getElementById('host-add-anilist-box');
+            const startBtn = document.getElementById('host-start-game-btn');
+            const waitBanner = document.getElementById('guest-waiting-banner');
+
+            if (isHost) {
+                addAniBox.classList.remove('hidden');
+                startBtn.classList.remove('hidden');
+                waitBanner.classList.add('hidden');
+            } else {
+                addAniBox.classList.add('hidden');
+                startBtn.classList.add('hidden');
+                waitBanner.classList.remove('hidden');
+            }
+        }
+
+        window.updateMyAniListInLobby = async function() {
+            if (!client.roomCode || !client.user) return;
+            const val = document.getElementById('lobby-my-anilist-input').value.trim();
+            client.aniListName = val;
+            try {
+                await updateDoc(getRoomDocRef(client.roomCode), {
+                    [`players.${client.uid}.aniListName`]: val
+                });
+                showToast('Profil mis à jour', val ? `Votre liste @${val} a été ajoutée au salon.` : 'Votre pseudo AniList a été retiré.', 'success');
+            } catch (err) {
+                console.error(err);
+            }
+        };
+
+        window.addExtraAniListUser = async function() {
+            if (!client.roomData || client.roomData.hostId !== client.uid) return;
+            const input = document.getElementById('extra-anilist-input');
+            const name = input.value.trim();
+            if (!name) return;
+
+            const currentExtras = client.roomData.settings?.extraAniListUsers || [];
+            if (!currentExtras.includes(name)) {
+                await updateDoc(getRoomDocRef(client.roomCode), {
+                    'settings.extraAniListUsers': [...currentExtras, name]
+                });
+            }
+            input.value = '';
+        };
+
+        window.removeExtraAniListUser = async function(name) {
+            if (!client.roomData || client.roomData.hostId !== client.uid) return;
+            const currentExtras = client.roomData.settings?.extraAniListUsers || [];
+            await updateDoc(getRoomDocRef(client.roomCode), {
+                'settings.extraAniListUsers': currentExtras.filter(u => u !== name)
+            });
+        };
+
+        window.syncHostSettingsToFirestore = async function() {
+            if (!client.roomData || client.roomData.hostId !== client.uid) return;
+
+            const statuses = Array.from(document.querySelectorAll('input[name="cfg-status"]:checked')).map(cb => cb.value);
+            const mode = document.getElementById('cfg-mode').value;
+            const roleFilter = document.getElementById('cfg-role').value;
+            const totalRounds = parseInt(document.getElementById('cfg-rounds').value, 10);
+            const roundDuration = parseInt(document.getElementById('cfg-duration').value, 10);
+
+            try {
+                await updateDoc(getRoomDocRef(client.roomCode), {
+                    'settings.statuses': statuses,
+                    'settings.mode': mode,
+                    'settings.roleFilter': roleFilter,
+                    'settings.totalRounds': totalRounds,
+                    'settings.roundDuration': roundDuration
+                });
+            } catch (err) {
+                console.error("Erreur mise à jour paramètres:", err);
+            }
+        };
+
+        // =================================================================
+        // GÉNÉRATION DU DECK PAR L'HÔTE VIA L'API ANILIST
+        // =================================================================
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        async function fetchAniListUserCollection(userName, statuses) {
+            const res = await fetch(ANILIST_ENDPOINT, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify({
+                    query: ANILIST_QUERY,
+                    variables: { userName, statuses }
+                })
+            });
+
+            if (res.status === 429) {
+                throw new Error("Limite de requêtes AniList atteinte. Patientez quelques secondes.");
+            }
+            const json = await res.json();
+            if (json.errors) {
+                throw new Error(`Profil AniList introuvable ou privé : "${userName}"`);
+            }
+            return json.data.MediaListCollection;
+        }
+
+        window.startMultiplayerGame = async function() {
+            const room = client.roomData;
+            if (!room || room.hostId !== client.uid) return;
+            hideToast();
+
+            const poolUsers = getMergedAniListPool(room);
+            const statuses = room.settings?.statuses || [];
+
+            if (poolUsers.length === 0) {
+                showToast('Liste AniList requise', 'Ajoutez au moins un pseudo AniList dans le pool avant de lancer la partie.', 'error');
+                return;
+            }
+            if (statuses.length === 0) {
+                showToast('Filtre requis', 'Sélectionnez au moins un statut de liste (Terminés, En cours...).', 'error');
+                return;
+            }
+
+            const roomRef = getRoomDocRef(client.roomCode);
+
+            try {
+                // Passer le salon en mode chargement pour tous les joueurs
+                await updateDoc(roomRef, { status: 'building' });
+
+                const charMap = new Map();
+                const roleFilter = room.settings?.roleFilter || 'ALL';
+
+                for (let i = 0; i < poolUsers.length; i++) {
+                    const u = poolUsers[i];
+                    document.getElementById('building-status-text').textContent = `Récupération des animés de @${u} (${i + 1}/${poolUsers.length})...`;
+
+                    const collection = await fetchAniListUserCollection(u, statuses);
+                    if (!collection || !collection.lists) continue;
+
+                    collection.lists.forEach(list => {
+                        (list.entries || []).forEach(entry => {
+                            const media = entry.media;
+                            if (!media || !media.characters || !media.characters.edges) return;
+
+                            const animeTitle = media.title.english || media.title.romaji || 'Animé inconnu';
+
+                            media.characters.edges.forEach(edge => {
+                                if (roleFilter === 'MAIN' && edge.role !== 'MAIN') return;
+                                const node = edge.node;
+                                if (!node || !node.name || !node.name.full) return;
+
+                                const img = node.image?.large;
+                                if (!img || img.includes('default.jpg')) return;
+
+                                if (!charMap.has(node.id)) {
+                                    charMap.set(node.id, {
+                                        id: node.id,
+                                        name: node.name.full.trim(),
+                                        alternatives: (node.name.alternative || []).filter(Boolean).slice(0, 5),
+                                        image: img,
+                                        anime: animeTitle,
+                                        owners: [u]
+                                    });
+                                } else {
+                                    const existing = charMap.get(node.id);
+                                    if (!existing.owners.includes(u)) existing.owners.push(u);
+                                }
+                            });
+                        });
+                    });
+                }
+
+                const allChars = Array.from(charMap.values());
+                const mode = room.settings?.mode || 'qcm';
+                const minNeeded = mode === 'qcm' ? 4 : 1;
+
+                if (allChars.length < minNeeded) {
+                    throw new Error(`Pas assez de personnages trouvés (${allChars.length}). Élargissez les filtres de listes.`);
+                }
+
+                const desiredRounds = room.settings?.totalRounds || 10;
+                const actualRounds = Math.min(desiredRounds, allChars.length);
+                const selectedChars = shuffleArray(allChars).slice(0, actualRounds);
+
+                // Construire le deck de questions (avec les 4 choix QCM pré-générés)
+                const questionsDeck = selectedChars.map(char => {
+                    let options = [];
+                    if (mode === 'qcm') {
+                        const distractors = shuffleArray(
+                            allChars.filter(c => c.id !== char.id && c.name !== char.name)
+                        ).slice(0, 3);
+                        options = shuffleArray([char, ...distractors]).map(o => ({
+                            id: o.id,
+                            name: o.name
+                        }));
+                    }
+                    return {
+                        id: char.id,
+                        name: char.name,
+                        alternatives: char.alternatives,
+                        image: char.image,
+                        anime: char.anime,
+                        ownerLabel: char.owners.join(', '),
+                        options: options
+                    };
+                });
+
+                // Réinitialiser les scores des joueurs connectés
+                const resetPlayers = {};
+                Object.values(room.players || {}).forEach(p => {
+                    resetPlayers[p.uid] = {
+                        ...p,
+                        score: 0,
+                        correctCount: 0,
+                        totalTimeMs: 0,
+                        answeredCount: 0
+                    };
+                });
+
+                // Lancer la manche 1 !
+                await updateDoc(roomRef, {
+                    status: 'playing',
+                    questions: questionsDeck,
+                    players: resetPlayers,
+                    currentRound: 0,
+                    roundStartedAt: Date.now(),
+                    roundAnswers: {}
+                });
+
+            } catch (err) {
+                console.error("Erreur génération deck:", err);
+                await updateDoc(roomRef, { status: 'lobby' });
+                showToast('Échec du lancement', err.message || "Erreur lors de la récupération AniList.", 'error');
+            }
+        };
+
+        // =================================================================
+        // DÉROULEMENT D'UNE MANCHE & RÉVÉLATION EN TEMPS RÉEL
+        // =================================================================
+        function renderGameScreen(room, isHost) {
+            const roundIdx = room.currentRound || 0;
+            const questions = room.questions || [];
+            const q = questions[roundIdx];
+            if (!q) return;
+
+            const roundKey = `${roundIdx}_${room.status}`;
+            const isNewRoundOrPhase = client.lastRenderedRoundKey !== roundKey;
+
+            // En-tête de manche
+            document.getElementById('game-round-num').textContent = roundIdx + 1;
+            document.getElementById('game-round-total').textContent = questions.length;
+            document.getElementById('game-phase-badge').textContent = room.status === 'playing' ? 'Manche en cours' : 'Révélation';
+
+            // Mettre à jour le Live Leaderboard à chaque snapshot
+            renderLiveLeaderboard(room);
+
+            // Initialisation lors d'un changement de manche ou de phase
+            if (isNewRoundOrPhase) {
+                client.lastRenderedRoundKey = roundKey;
+
+                // Image & Propriétaire
+                document.getElementById('game-char-img').src = q.image;
+                document.getElementById('game-owner-tag').innerHTML = `<i class="fa-solid fa-list text-ani-blue mr-1"></i>${escapeHtml(q.ownerLabel)}`;
+                document.getElementById('game-hint-text').textContent = q.anime;
+
+                if (room.status === 'playing') {
+                    client.localHintUsed = false;
+                    client.localSubmitted = Boolean(room.roundAnswers && room.roundAnswers[client.uid]);
+
+                    // Réinitialiser UI
+                    document.getElementById('game-reveal-panel').classList.add('hidden');
+                    document.getElementById('game-prompt-title').textContent = 'Trouvez son nom avant la fin du chrono !';
+
+                    const hintBtn = document.getElementById('game-hint-btn');
+                    const hintBox = document.getElementById('game-hint-display');
+                    hintBtn.classList.remove('hidden');
+                    hintBox.classList.add('hidden');
+
+                    const mode = room.settings?.mode || 'qcm';
+                    const qcmGrid = document.getElementById('game-qcm-grid');
+                    const textForm = document.getElementById('game-text-form');
+                    const waitBox = document.getElementById('game-answered-wait');
+
+                    if (client.localSubmitted) {
+                        qcmGrid.classList.add('hidden');
+                        textForm.classList.add('hidden');
+                        waitBox.classList.remove('hidden');
+                    } else {
+                        waitBox.classList.add('hidden');
+                        if (mode === 'qcm') {
+                            textForm.classList.add('hidden');
+                            qcmGrid.classList.remove('hidden');
+                            renderMultiplayerQCM(q);
+                        } else {
+                            qcmGrid.classList.add('hidden');
+                            textForm.classList.remove('hidden');
+                            const inp = document.getElementById('game-text-input');
+                            inp.value = '';
+                            inp.disabled = false;
+                            document.getElementById('game-text-submit').disabled = false;
+                            setTimeout(() => inp.focus(), 80);
+                        }
+                    }
+
+                    startRoundTimerLoop(room, isHost);
+                } 
+                else if (room.status === 'revealing') {
+                    clearInterval(client.timerInterval);
+                    document.getElementById('game-timer-text').textContent = '0.0s';
+                    document.getElementById('game-timer-bar').style.width = '0%';
+                    renderRevealPhase(room, q, isHost);
+                }
+            }
+
+            // Si l'hôte voit que TOUS les joueurs connectés ont répondu pendant la phase 'playing', passer immédiatement à 'revealing'
+            if (isHost && room.status === 'playing') {
+                const totalPlayers = Object.keys(room.players || {}).length;
+                const totalAnswers = Object.keys(room.roundAnswers || {}).length;
+                if (totalPlayers > 0 && totalAnswers >= totalPlayers) {
+                    triggerRevealPhaseAsHost(room);
+                }
+            }
+        }
+
+        function renderMultiplayerQCM(question) {
+            const grid = document.getElementById('game-qcm-grid');
+            grid.innerHTML = '';
+            const letters = ['A', 'B', 'C', 'D'];
+
+            question.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full p-3.5 rounded-xl bg-ani-input hover:bg-ani-surfaceLight border border-white/10 hover:border-ani-blue/60 text-left transition-all flex items-center gap-3 group';
+                btn.innerHTML = `
+                    <span class="w-8 h-8 rounded-lg bg-white/5 group-hover:bg-ani-blue group-hover:text-white text-ani-muted font-display font-extrabold text-sm flex items-center justify-center shrink-0 transition-colors">
+                        ${letters[idx]}
+                    </span>
+                    <span class="font-bold text-sm sm:text-base text-white flex-1">${escapeHtml(opt.name)}</span>
+                `;
+                btn.onclick = () => submitPlayerAnswer(opt.id === question.id, opt.name);
+                grid.appendChild(btn);
+            });
+        }
+
+        window.useRoundHint = function() {
+            if (client.localSubmitted || client.localHintUsed) return;
+            client.localHintUsed = true;
+            document.getElementById('game-hint-btn').classList.add('hidden');
+            document.getElementById('game-hint-display').classList.remove('hidden');
+        };
+
+        // Normalisation et vérification intelligente pour la Saisie Libre
+        function normalizeText(str) {
+            return str
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function checkFreeTextMatch(guess, question) {
+            const cleanGuess = normalizeText(guess);
+            if (cleanGuess.length < 2) return false;
+
+            const validNames = [question.name, ...(question.alternatives || [])];
+            for (const raw of validNames) {
+                const cleanFull = normalizeText(raw);
+                if (!cleanFull) continue;
+                if (cleanGuess === cleanFull) return true;
+
+                const parts = cleanFull.split(' ');
+                if (parts.length > 1) {
+                    for (const part of parts) {
+                        if (part.length >= 3 && cleanGuess === part) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        window.submitTextGuess = function(e) {
+            e.preventDefault();
+            if (client.localSubmitted) return;
+            const inp = document.getElementById('game-text-input');
+            const guess = inp.value.trim();
+            if (!guess) return;
+
+            const q = client.roomData.questions[client.roomData.currentRound];
+            const isCorrect = checkFreeTextMatch(guess, q);
+            submitPlayerAnswer(isCorrect, guess);
+        };
+
+        /**
+         * Enregistre la réponse du joueur dans Firestore avec calcul du bonus de rapidité
+         */
+        async function submitPlayerAnswer(isCorrect, answerText) {
+            const room = client.roomData;
+            if (!room || room.status !== 'playing' || client.localSubmitted) return;
+            client.localSubmitted = true;
+
+            // Masquer les contrôles de réponse et afficher l'état d'attente
+            document.getElementById('game-qcm-grid').classList.add('hidden');
+            document.getElementById('game-text-form').classList.add('hidden');
+            document.getElementById('game-hint-btn').classList.add('hidden');
+            document.getElementById('game-answered-wait').classList.remove('hidden');
+
+            const durationMs = (room.settings?.roundDuration || 15) * 1000;
+            const elapsedMs = Math.max(0, Math.min(durationMs, Date.now() - room.roundStartedAt));
+            const remainingRatio = Math.max(0, (durationMs - elapsedMs) / durationMs);
+
+            // Calcul des points : 500 pts de base + jusqu'à 500 pts de bonus vitesse = 1000 pts max
+            let pointsEarned = 0;
+            if (isCorrect) {
+                const rawPoints = Math.round(500 + (500 * remainingRatio));
+                pointsEarned = client.localHintUsed ? Math.round(rawPoints * 0.7) : rawPoints;
+                playSound('correct');
+            } else {
+                playSound('wrong');
+            }
+
+            const myCurrentStats = room.players[client.uid] || { score: 0, correctCount: 0, totalTimeMs: 0, answeredCount: 0 };
+
+            try {
+                await updateDoc(getRoomDocRef(client.roomCode), {
+                    [`roundAnswers.${client.uid}`]: {
+                        uid: client.uid,
+                        nickname: client.nickname,
+                        isCorrect: isCorrect,
+                        answerText: answerText,
+                        pointsEarned: pointsEarned,
+                        timeMs: elapsedMs,
+                        answeredAt: Date.now()
+                    },
+                    [`players.${client.uid}.score`]: (myCurrentStats.score || 0) + pointsEarned,
+                    [`players.${client.uid}.correctCount`]: (myCurrentStats.correctCount || 0) + (isCorrect ? 1 : 0),
+                    [`players.${client.uid}.totalTimeMs`]: (myCurrentStats.totalTimeMs || 0) + elapsedMs,
+                    [`players.${client.uid}.answeredCount`]: (myCurrentStats.answeredCount || 0) + 1
+                });
+            } catch (err) {
+                console.error("Erreur envoi réponse:", err);
+            }
+        }
+
+        // =================================================================
+        // CHRONOMÈTRE SYNCHRONISÉ & TRANSITIONS DE MANCHE (HÔTE)
+        // =================================================================
+        function startRoundTimerLoop(room, isHost) {
+            clearInterval(client.timerInterval);
+            const durationMs = (room.settings?.roundDuration || 15) * 1000;
+            const startedAt = room.roundStartedAt || Date.now();
+            let lastWholeSec = Math.ceil(durationMs / 1000);
+
+            client.timerInterval = setInterval(() => {
+                const now = Date.now();
+                const elapsed = now - startedAt;
+                const remaining = Math.max(0, durationMs - elapsed);
+                const pct = (remaining / durationMs) * 100;
+
+                const secFloat = (remaining / 1000).toFixed(1);
+                document.getElementById('game-timer-text').textContent = `${secFloat}s`;
+
+                const bar = document.getElementById('game-timer-bar');
+                bar.style.width = `${pct}%`;
+                if (pct < 25) {
+                    bar.className = 'h-full bg-red-500 transition-all duration-100 rounded-full';
+                } else if (pct < 50) {
+                    bar.className = 'h-full bg-ani-gold transition-all duration-100 rounded-full';
+                } else {
+                    bar.className = 'h-full bg-gradient-to-r from-ani-green via-ani-blue to-ani-purple transition-all duration-100 rounded-full';
+                }
+
+                // Tic-tac sonore dans les 3 dernières secondes
+                const currentWholeSec = Math.ceil(remaining / 1000);
+                if (currentWholeSec <= 3 && currentWholeSec > 0 && currentWholeSec !== lastWholeSec && !client.localSubmitted) {
+                    playSound('tick');
+                }
+                lastWholeSec = currentWholeSec;
+
+                // Fin du temps écoulé
+                if (remaining <= 0) {
+                    clearInterval(client.timerInterval);
+                    if (isHost && client.roomData && client.roomData.status === 'playing') {
+                        triggerRevealPhaseAsHost(client.roomData);
+                    }
+                }
+            }, 100);
+        }
+
+        let isTransitioningReveal = false;
+        async function triggerRevealPhaseAsHost(room) {
+            if (isTransitioningReveal) return;
+            isTransitioningReveal = true;
+            try {
+                await updateDoc(getRoomDocRef(client.roomCode), {
+                    status: 'revealing'
+                });
+            } catch (e) {
+                console.error(e);
+            } finally {
+                setTimeout(() => { isTransitioningReveal = false; }, 1000);
+            }
+        }
+
+        function renderRevealPhase(room, question, isHost) {
+            document.getElementById('game-qcm-grid').classList.add('hidden');
+            document.getElementById('game-text-form').classList.add('hidden');
+            document.getElementById('game-hint-btn').classList.add('hidden');
+            document.getElementById('game-answered-wait').classList.add('hidden');
+
+            document.getElementById('game-prompt-title').textContent = 'Révélation de la manche';
+            const panel = document.getElementById('game-reveal-panel');
+            const icon = document.getElementById('reveal-status-icon');
+            const title = document.getElementById('reveal-status-title');
+
+            const myAns = room.roundAnswers ? room.roundAnswers[client.uid] : null;
+
+            panel.className = 'p-4 rounded-xl border space-y-3 animate-slide-up';
+            if (myAns && myAns.isCorrect) {
+                panel.classList.add('bg-green-500/15', 'border-green-500/40');
+                icon.className = 'w-9 h-9 rounded-xl bg-green-500 flex items-center justify-center text-white shrink-0 mt-0.5';
+                icon.innerHTML = '<i class="fa-solid fa-check"></i>';
+                title.className = 'font-display font-extrabold text-base text-green-400';
+                title.textContent = `Bravo ! +${myAns.pointsEarned} pts (${(myAns.timeMs / 1000).toFixed(1)}s)`;
+            } else if (myAns && !myAns.isCorrect) {
+                panel.classList.add('bg-red-500/15', 'border-red-500/40');
+                icon.className = 'w-9 h-9 rounded-xl bg-red-500 flex items-center justify-center text-white shrink-0 mt-0.5';
+                icon.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+                title.className = 'font-display font-extrabold text-base text-red-400';
+                title.textContent = `Raté ! (Votre choix : ${myAns.answerText})`;
+            } else {
+                panel.classList.add('bg-white/5', 'border-white/15');
+                icon.className = 'w-9 h-9 rounded-xl bg-ani-muted/30 flex items-center justify-center text-white shrink-0 mt-0.5';
+                icon.innerHTML = '<i class="fa-solid fa-hourglass-end"></i>';
+                title.className = 'font-display font-extrabold text-base text-ani-muted';
+                title.textContent = 'Temps écoulé !';
+            }
+
+            document.getElementById('reveal-char-name').textContent = question.name;
+            document.getElementById('reveal-anime-name').textContent = question.anime;
+
+            // Trouver le joueur le plus rapide ayant trouvé la bonne réponse
+            const correctAnswers = Object.values(room.roundAnswers || {})
+                .filter(a => a.isCorrect)
+                .sort((a, b) => a.timeMs - b.timeMs);
+
+            const fastestBox = document.getElementById('reveal-fastest-box');
+            if (correctAnswers.length > 0) {
+                const fastest = correctAnswers[0];
+                fastestBox.classList.remove('hidden');
+                document.getElementById('reveal-fastest-text').innerHTML = 
+                    `Plus rapide : <strong>${escapeHtml(fastest.nickname)}</strong> en <strong>${(fastest.timeMs / 1000).toFixed(2)}s</strong> (+${fastest.pointsEarned} pts)`;
+            } else {
+                fastestBox.classList.add('hidden');
+            }
+
+            panel.classList.remove('hidden');
+
+            // L'hôte programme le passage automatique à la manche suivante ou au podium
+            if (isHost) {
+                clearTimeout(client.hostTransitionTimeout);
+                client.hostTransitionTimeout = setTimeout(async () => {
+                    try {
+                        const nextRound = room.currentRound + 1;
+                        if (nextRound < room.questions.length) {
+                            await updateDoc(getRoomDocRef(client.roomCode), {
+                                status: 'playing',
+                                currentRound: nextRound,
+                                roundStartedAt: Date.now(),
+                                roundAnswers: {}
+                            });
+                        } else {
+                            await updateDoc(getRoomDocRef(client.roomCode), {
+                                status: 'finished'
+                            });
+                        }
+                    } catch (err) {
+                        console.error("Erreur passage manche suivante:", err);
+                    }
+                }, REVEAL_DURATION_MS);
+            }
+        }
+
+        function renderLiveLeaderboard(room) {
+            const container = document.getElementById('live-leaderboard-list');
+            container.innerHTML = '';
+
+            const players = Object.values(room.players || {}).sort((a, b) => (b.score || 0) - (a.score || 0));
+            const roundAnswers = room.roundAnswers || {};
+
+            players.forEach((p, idx) => {
+                const ans = roundAnswers[p.uid];
+                const isMe = p.uid === client.uid;
+
+                // Statut de réponse sur la manche en cours
+                let statusIcon = `<span class="text-xs text-ani-muted" title="Réfléchit..."><i class="fa-solid fa-hourglass-half animate-pulse"></i></span>`;
+                if (ans) {
+                    if (room.status === 'revealing') {
+                        statusIcon = ans.isCorrect
+                            ? `<span class="text-xs font-bold text-ani-green"><i class="fa-solid fa-check"></i> +${ans.pointsEarned}</span>`
+                            : `<span class="text-xs font-bold text-red-400"><i class="fa-solid fa-xmark"></i></span>`;
+                    } else {
+                        statusIcon = `<span class="text-xs font-bold text-ani-blue" title="A répondu"><i class="fa-solid fa-circle-check"></i></span>`;
+                    }
+                }
+
+                const rankColors = ['text-ani-gold', 'text-gray-300', 'text-amber-600'];
+                const rankClass = rankColors[idx] || 'text-ani-muted';
+
+                const row = document.createElement('div');
+                row.className = `p-2.5 rounded-xl border ${isMe ? 'bg-ani-blue/10 border-ani-blue/30' : 'bg-ani-input border-white/5'} flex items-center justify-between gap-2`;
+                row.innerHTML = `
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-5 text-center font-display font-black text-xs ${rankClass}">#${idx + 1}</span>
+                        <span class="font-bold text-xs sm:text-sm text-white truncate">${escapeHtml(p.nickname)}</span>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                        ${statusIcon}
+                        <span class="font-mono font-extrabold text-xs sm:text-sm text-white bg-white/5 px-2 py-0.5 rounded-md">
+                            ${p.score || 0}
+                        </span>
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+        }
+
+        // =================================================================
+        // ÉCRAN DE PODIUM & FIN DE PARTIE
+        // =================================================================
+        function renderPodiumScreen(room, isHost) {
+            const players = Object.values(room.players || {}).sort((a, b) => (b.score || 0) - (a.score || 0));
+            const totalRounds = (room.questions || []).length || 1;
+
+            // 1. Podium Visuel Top 3 (Ordre d'affichage : 2e - 1er - 3e)
+            const stage = document.getElementById('podium-stage');
+            stage.innerHTML = '';
+
+            const podiumOrder = [
+                { index: 1, height: 'h-24 sm:h-28', color: 'from-gray-400/30 to-gray-500/10 border-gray-400/40', badge: '2e', medal: 'text-gray-300' },
+                { index: 0, height: 'h-32 sm:h-40', color: 'from-ani-gold/30 to-amber-500/10 border-ani-gold/50', badge: '1er', medal: 'text-ani-gold' },
+                { index: 2, height: 'h-20 sm:h-24', color: 'from-amber-700/30 to-amber-800/10 border-amber-600/40', badge: '3e', medal: 'text-amber-500' }
+            ];
+
+            podiumOrder.forEach(slot => {
+                const player = players[slot.index];
+                if (!player) return;
+
+                const col = document.createElement('div');
+                col.className = 'flex-1 flex flex-col items-center space-y-2';
+                col.innerHTML = `
+                    <div class="text-center space-y-0.5">
+                        <i class="fa-solid fa-crown ${slot.medal} ${slot.index === 0 ? 'text-xl animate-bounce' : 'text-sm opacity-70'}"></i>
+                        <div class="font-display font-extrabold text-xs sm:text-sm text-white truncate max-w-[100px] sm:max-w-[130px]">
+                            ${escapeHtml(player.nickname)}
+                        </div>
+                        <div class="font-mono font-bold text-xs text-ani-blue">${player.score || 0} pts</div>
+                    </div>
+                    <div class="w-full ${slot.height} rounded-t-2xl bg-gradient-to-b ${slot.color} border-t border-x flex items-center justify-center font-display font-black text-2xl sm:text-3xl text-white/90 shadow-lg">
+                        ${slot.badge}
+                    </div>
+                `;
+                stage.appendChild(col);
+            });
+
+            // 2. Classement complet & statistiques
+            const standingsEl = document.getElementById('final-standings-list');
+            standingsEl.innerHTML = '';
+
+            players.forEach((p, idx) => {
+                const precision = Math.round(((p.correctCount || 0) / totalRounds) * 100);
+                const avgSec = p.answeredCount > 0 ? ((p.totalTimeMs / p.answeredCount) / 1000).toFixed(1) : '-';
+
+                const row = document.createElement('div');
+                row.className = `p-3.5 rounded-xl border ${p.uid === client.uid ? 'bg-ani-blue/10 border-ani-blue/30' : 'bg-ani-input border-white/5'} flex flex-wrap items-center justify-between gap-3`;
+                row.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <span class="w-6 font-display font-black text-sm text-ani-muted">#${idx + 1}</span>
+                        <div>
+                            <div class="font-bold text-sm text-white">${escapeHtml(p.nickname)}</div>
+                            <div class="text-[11px] text-ani-muted">
+                                Précision : <strong class="text-white">${precision}%</strong> (${p.correctCount || 0}/${totalRounds}) • Temps moyen : <strong class="text-white">${avgSec}s</strong>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="font-mono font-black text-base text-ani-blue">
+                        ${p.score || 0} pts
+                    </div>
+                `;
+                standingsEl.appendChild(row);
+            });
+
+            // 3. Bouton Rejouer pour l'hôte
+            const replayBtn = document.getElementById('replay-room-btn');
+            const guestWait = document.getElementById('guest-podium-wait');
+            if (isHost) {
+                replayBtn.classList.remove('hidden');
+                guestWait.classList.add('hidden');
+            } else {
+                replayBtn.classList.add('hidden');
+                guestWait.classList.remove('hidden');
+            }
+
+            // 4. Grille récapitulative des personnages de la partie
+            const charsGrid = document.getElementById('final-characters-grid');
+            charsGrid.innerHTML = '';
+
+            (room.questions || []).forEach((q, idx) => {
+                const card = document.createElement('div');
+                card.className = 'p-3 rounded-xl glass-card flex items-center gap-3';
+                card.innerHTML = `
+                    <img src="${q.image}" alt="${escapeHtml(q.name)}" class="w-12 h-16 object-cover rounded-lg shrink-0 bg-ani-input" onerror="this.src='https://placehold.co/100x150/111c2b/3db4f2?text=?'">
+                    <div class="min-w-0 flex-1">
+                        <span class="text-[10px] font-bold text-ani-muted">Manche #${idx + 1}</span>
+                        <h4 class="font-bold text-sm text-white truncate">${escapeHtml(q.name)}</h4>
+                        <p class="text-xs text-ani-blue truncate">${escapeHtml(q.anime)}</p>
+                    </div>
+                `;
+                charsGrid.appendChild(card);
+            });
+        }
+
+        window.resetRoomToLobby = async function() {
+            const room = client.roomData;
+            if (!room || room.hostId !== client.uid) return;
+
+            const resetPlayers = {};
+            Object.values(room.players || {}).forEach(p => {
+                resetPlayers[p.uid] = {
+                    ...p,
+                    score: 0,
+                    correctCount: 0,
+                    totalTimeMs: 0,
+                    answeredCount: 0
+                };
+            });
+
+            try {
+                await updateDoc(getRoomDocRef(client.roomCode), {
+                    status: 'lobby',
+                    questions: [],
+                    currentRound: 0,
+                    roundAnswers: {},
+                    players: resetPlayers
+                });
+            } catch (err) {
+                console.error("Erreur retour au lobby:", err);
+            }
+        };
+    </script>
+</body>
+</html>
