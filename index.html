@@ -137,3 +137,368 @@
                 </div>
 
                 <form onsubmit="handleJoinRoom(event)" class="glass-card rounded-2xl p-6 border border-ani-purple/20 hover:border-ani-purple/50 transition-all flex flex-col justify-between space-y-5">
+                    <div class="space-y-3">
+                        <div class="w-11 h-11 rounded-xl bg-ani-purple/15 text-ani-purple flex items-center justify-center text-xl mb-3">
+                            <i class="fa-solid fa-door-open"></i>
+                        </div>
+                        <h3 class="font-display font-extrabold text-xl text-white">Rejoindre un salon</h3>
+                        <div class="space-y-1.5">
+                            <label for="join-code-input" class="block text-xs font-semibold text-ani-muted">Code d'invitation</label>
+                            <input type="text" id="join-code-input" placeholder="Ex: ANI-4829" maxlength="12" class="w-full bg-ani-input text-white placeholder-ani-muted/40 font-mono uppercase tracking-widest text-center text-base font-bold rounded-xl px-4 py-3 border border-white/10 focus:border-ani-purple focus:ring-2 focus:ring-ani-purple/30 focus:outline-none">
+                        </div>
+                    </div>
+                    <button type="submit" id="join-room-btn" class="w-full py-3.5 px-5 rounded-xl bg-ani-purple hover:bg-ani-purple/90 text-white font-display font-bold text-sm shadow-lg shadow-ani-purple/25 transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-arrow-right-to-bracket"></i>
+                        <span>Rejoindre la partie</span>
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- VUE 2 : LOBBY MULTIJOUEUR -->
+        <section id="view-lobby" class="hidden space-y-6 animate-fade-in">
+            <div class="glass-card rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row items-center justify-between gap-4 border border-ani-blue/20">
+                <div class="flex items-center gap-4 text-center md:text-left">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-ani-blue/20 to-ani-purple/20 border border-white/10 flex items-center justify-center text-ani-blue text-2xl shrink-0">
+                        <i class="fa-solid fa-satellite-dish animate-pulse"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-center md:justify-start gap-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-ani-muted">Code du salon</span>
+                            <span id="lobby-role-tag" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-ani-blue/15 text-ani-blue border border-ani-blue/30">Joueur</span>
+                        </div>
+                        <div id="lobby-room-code" class="font-mono text-2xl sm:text-3xl font-black text-white tracking-wider mt-0.5">ANI-0000</div>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-2.5 w-full md:w-auto">
+                    <button type="button" onclick="copyRoomInvite('code')" class="flex-1 md:flex-initial px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white transition-all flex items-center justify-center gap-2">
+                        <i class="fa-regular fa-copy text-ani-blue"></i>
+                        <span>Copier le code</span>
+                    </button>
+                    <button type="button" onclick="copyRoomInvite('link')" class="flex-1 md:flex-initial px-4 py-2.5 rounded-xl bg-ani-blue/15 hover:bg-ani-blue/25 border border-ani-blue/30 text-xs font-bold text-ani-blue transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-link"></i>
+                        <span>Copier le lien d'invitation</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div class="lg:col-span-5 glass-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-5">
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                            <h3 class="font-display font-bold text-lg text-white flex items-center gap-2">
+                                <i class="fa-solid fa-users text-ani-blue"></i>
+                                <span>Joueurs dans le salon</span>
+                            </h3>
+                            <span id="lobby-player-count" class="px-2.5 py-1 rounded-full bg-ani-input text-xs font-bold text-ani-blue border border-white/10">1</span>
+                        </div>
+                        <div id="lobby-players-list" class="space-y-2.5 max-h-[340px] overflow-y-auto pr-1"></div>
+                    </div>
+
+                    <div class="pt-3 border-t border-white/10 space-y-2">
+                        <label class="block text-[11px] font-bold uppercase tracking-wider text-ani-muted">Mon compte AniList associé</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="lobby-my-anilist-input" placeholder="Votre pseudo AniList..." class="flex-1 bg-ani-input text-white text-xs rounded-xl px-3 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none">
+                            <button type="button" onclick="updateMyAniListInLobby()" class="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white transition-all">
+                                <i class="fa-solid fa-check"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-7 glass-card rounded-2xl p-5 sm:p-6 space-y-5">
+                    <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                        <h3 class="font-display font-bold text-lg text-white flex items-center gap-2">
+                            <i class="fa-solid fa-sliders text-ani-purple"></i>
+                            <span>Configuration de la partie</span>
+                        </h3>
+                        <span id="config-lock-badge" class="text-xs text-ani-muted">
+                            <i class="fa-solid fa-crown text-ani-gold mr-1"></i>Contrôlé par l'hôte
+                        </span>
+                    </div>
+
+                    <div class="space-y-2.5 bg-ani-input/70 p-4 rounded-xl border border-white/5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-ani-blue">
+                                <i class="fa-solid fa-layer-group mr-1.5"></i>Pool de listes AniList
+                            </span>
+                            <span id="pool-count-badge" class="text-[11px] text-ani-muted">0 compte</span>
+                        </div>
+                        <div id="anilist-pool-tags" class="flex flex-wrap gap-2 min-h-[30px]"></div>
+                        <div id="host-add-anilist-box" class="pt-2 flex gap-2">
+                            <input type="text" id="extra-anilist-input" placeholder="Ajouter un pseudo AniList supplémentaire..." class="flex-1 bg-ani-surface text-white text-xs rounded-xl px-3.5 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none">
+                            <button type="button" onclick="addExtraAniListUser()" class="px-4 py-2.5 rounded-xl bg-ani-blue/20 hover:bg-ani-blue/30 text-ani-blue border border-ani-blue/30 text-xs font-bold transition-all">
+                                <i class="fa-solid fa-plus mr-1"></i>Ajouter
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold uppercase tracking-wider text-ani-muted">Listes à inclure</label>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <label class="cursor-pointer select-none">
+                                <input type="checkbox" name="cfg-status" value="COMPLETED" checked onchange="syncHostSettingsToFirestore()" class="peer sr-only host-only-input">
+                                <div class="p-2.5 rounded-xl bg-ani-input border border-white/10 text-center text-xs font-semibold text-ani-muted peer-checked:bg-ani-blue/15 peer-checked:border-ani-blue peer-checked:text-white transition-all">
+                                    <i class="fa-solid fa-check-circle text-ani-green mr-1"></i>Terminés
+                                </div>
+                            </label>
+                            <label class="cursor-pointer select-none">
+                                <input type="checkbox" name="cfg-status" value="CURRENT" checked onchange="syncHostSettingsToFirestore()" class="peer sr-only host-only-input">
+                                <div class="p-2.5 rounded-xl bg-ani-input border border-white/10 text-center text-xs font-semibold text-ani-muted peer-checked:bg-ani-blue/15 peer-checked:border-ani-blue peer-checked:text-white transition-all">
+                                    <i class="fa-solid fa-play-circle text-ani-blue mr-1"></i>En cours
+                                </div>
+                            </label>
+                            <label class="cursor-pointer select-none">
+                                <input type="checkbox" name="cfg-status" value="PAUSED" onchange="syncHostSettingsToFirestore()" class="peer sr-only host-only-input">
+                                <div class="p-2.5 rounded-xl bg-ani-input border border-white/10 text-center text-xs font-semibold text-ani-muted peer-checked:bg-ani-blue/15 peer-checked:border-ani-blue peer-checked:text-white transition-all">
+                                    <i class="fa-solid fa-pause-circle text-ani-gold mr-1"></i>En pause
+                                </div>
+                            </label>
+                            <label class="cursor-pointer select-none">
+                                <input type="checkbox" name="cfg-status" value="PLANNING" onchange="syncHostSettingsToFirestore()" class="peer sr-only host-only-input">
+                                <div class="p-2.5 rounded-xl bg-ani-input border border-white/10 text-center text-xs font-semibold text-ani-muted peer-checked:bg-ani-blue/15 peer-checked:border-ani-blue peer-checked:text-white transition-all">
+                                    <i class="fa-solid fa-clock text-ani-purple mr-1"></i>À voir
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-ani-muted">Mode de réponse</label>
+                            <select id="cfg-mode" onchange="syncHostSettingsToFirestore()" class="host-only-input w-full bg-ani-input text-white rounded-xl px-3.5 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none text-xs font-semibold">
+                                <option value="qcm">QCM (4 choix)</option>
+                                <option value="text">Saisie Libre</option>
+                            </select>
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-ani-muted">Personnages</label>
+                            <select id="cfg-role" onchange="syncHostSettingsToFirestore()" class="host-only-input w-full bg-ani-input text-white rounded-xl px-3.5 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none text-xs font-semibold">
+                                <option value="ALL">Principaux & Secondaires</option>
+                                <option value="MAIN">Principaux uniquement</option>
+                            </select>
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-ani-muted">Nombre de manches</label>
+                            <select id="cfg-rounds" onchange="syncHostSettingsToFirestore()" class="host-only-input w-full bg-ani-input text-white rounded-xl px-3.5 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none text-xs font-semibold">
+                                <option value="5">5 manches</option>
+                                <option value="10" selected>10 manches</option>
+                                <option value="15">15 manches</option>
+                                <option value="20">20 manches</option>
+                            </select>
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="block text-xs font-bold uppercase tracking-wider text-ani-muted">Temps par manche</label>
+                            <select id="cfg-duration" onchange="syncHostSettingsToFirestore()" class="host-only-input w-full bg-ani-input text-white rounded-xl px-3.5 py-2.5 border border-white/10 focus:border-ani-blue focus:outline-none text-xs font-semibold">
+                                <option value="10">10 secondes (Speed)</option>
+                                <option value="15" selected>15 secondes (Normal)</option>
+                                <option value="20">20 secondes (Confort)</option>
+                                <option value="30">30 secondes (Détente)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="pt-2">
+                        <button type="button" id="host-start-game-btn" onclick="startMultiplayerGame()" class="hidden w-full py-4 px-6 rounded-xl bg-gradient-to-r from-ani-blue to-ani-purple hover:brightness-110 text-white font-display font-extrabold text-base shadow-lg shadow-ani-blue/25 transition-all flex items-center justify-center gap-2.5">
+                            <i class="fa-solid fa-play"></i>
+                            <span>Lancer la partie pour tout le monde</span>
+                        </button>
+                        <div id="guest-waiting-banner" class="hidden p-4 rounded-xl bg-ani-input border border-white/10 text-center text-sm text-ani-muted flex items-center justify-center gap-3">
+                            <i class="fa-solid fa-hourglass-half text-ani-blue animate-spin"></i>
+                            <span>En attente que l'hôte lance la partie...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VUE 3 : CHARGEMENT DU DECK -->
+        <section id="view-building" class="hidden py-16 text-center space-y-6 animate-fade-in">
+            <div class="relative w-20 h-20 mx-auto">
+                <div class="absolute inset-0 rounded-full border-4 border-ani-surfaceLight"></div>
+                <div class="absolute inset-0 rounded-full border-4 border-ani-blue border-t-transparent animate-spin"></div>
+                <div class="absolute inset-0 flex items-center justify-center text-ani-blue text-xl">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                </div>
+            </div>
+            <div class="space-y-2 max-w-md mx-auto">
+                <h2 class="font-display text-2xl font-extrabold text-white">Préparation de la partie...</h2>
+                <p id="building-status-text" class="text-sm text-ani-muted">Récupération des listes AniList...</p>
+            </div>
+            <div class="max-w-md mx-auto bg-ani-input rounded-full h-2.5 overflow-hidden border border-white/10">
+                <div id="building-progress-bar" class="bg-gradient-to-r from-ani-blue to-ani-purple h-full w-1/4 transition-all duration-500"></div>
+            </div>
+        </section>
+
+        <!-- VUE 4 : MANCHE EN COURS -->
+        <section id="view-game" class="hidden space-y-6 animate-fade-in">
+            <div class="glass-card rounded-2xl p-4 sm:px-6 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-ani-muted block">Manche</span>
+                        <span class="font-display font-black text-xl text-white">
+                            <span id="game-round-current" class="text-ani-blue">1</span>
+                            <span class="text-ani-muted text-sm font-semibold">/ <span id="game-round-total">10</span></span>
+                        </span>
+                    </div>
+                    <div class="h-8 w-px bg-white/10"></div>
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-ani-muted block">Votre score</span>
+                        <span id="game-my-score" class="font-display font-black text-xl text-ani-green">0 pts</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <button type="button" id="host-skip-round-btn" onclick="hostSkipRound()" class="hidden px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white transition-all flex items-center gap-1.5" title="Passer immédiatement à la révélation">
+                        <i class="fa-solid fa-forward-step text-ani-gold"></i>
+                        <span>Skip</span>
+                    </button>
+
+                    <div class="text-right">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-ani-muted block">Temps restant</span>
+                        <span id="game-timer-text" class="font-mono font-black text-xl text-white">15s</span>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-ani-input border border-white/10 flex items-center justify-center relative overflow-hidden">
+                        <div id="game-timer-bar-fill" class="absolute bottom-0 left-0 right-0 bg-ani-blue/25 transition-all duration-200" style="height: 100%;"></div>
+                        <i class="fa-regular fa-clock text-ani-blue relative z-10"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div class="lg:col-span-8 glass-card rounded-2xl p-5 sm:p-7 space-y-6">
+
+                    <div id="game-character-stage" class="flex flex-col sm:flex-row items-center gap-6">
+                        <div class="w-44 h-60 sm:w-52 sm:h-72 rounded-2xl overflow-hidden bg-ani-input border border-white/10 char-frame shrink-0 relative">
+                            <img id="game-char-image" src="" alt="Personnage mystère" class="w-full h-full object-cover transition-transform duration-500">
+                            <div id="game-role-pill" class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur text-[10px] font-extrabold uppercase tracking-wider text-white border border-white/10">MAIN</div>
+                        </div>
+
+                        <div class="flex-1 space-y-4 text-center sm:text-left w-full">
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-ani-purple/15 border border-ani-purple/30 text-ani-purple text-xs font-bold">
+                                <i class="fa-solid fa-sparkles"></i>
+                                <span>Qui est ce personnage ?</span>
+                            </div>
+                            <h2 class="font-display text-2xl sm:text-3xl font-black text-white">Devinez son nom</h2>
+                            <p class="text-xs text-ani-muted leading-relaxed">
+                                Répondez vite pour marquer jusqu'à <strong class="text-white">1 000 points</strong>. Plus vous êtes rapide, plus le bonus est élevé !
+                            </p>
+
+                            <div class="pt-1">
+                                <button type="button" id="game-hint-btn" onclick="requestHint()" class="px-4 py-2 rounded-xl bg-ani-gold/15 hover:bg-ani-gold/25 border border-ani-gold/30 text-ani-gold text-xs font-bold transition-all inline-flex items-center gap-2">
+                                    <i class="fa-solid fa-lightbulb"></i>
+                                    <span>Indice : Révéler l'animé (-30% pts)</span>
+                                </button>
+                                <div id="game-hint-box" class="hidden mt-3 p-3 rounded-xl bg-ani-gold/10 border border-ani-gold/25 text-xs text-amber-200">
+                                    <i class="fa-solid fa-tv mr-1.5 text-ani-gold"></i>
+                                    Animé : <strong id="game-hint-anime" class="text-white">---</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="game-qcm-container" class="hidden grid-cols-1 sm:grid-cols-2 gap-3 pt-2"></div>
+
+                    <form id="game-text-form" onsubmit="submitTextAnswer(event)" class="hidden space-y-3 pt-2">
+                        <div class="flex flex-col sm:flex-row gap-3">
+                            <input type="text" id="game-text-input" autocomplete="off" placeholder="Tapez le prénom, nom ou nom complet..." class="flex-1 bg-ani-input text-white placeholder-ani-muted/40 rounded-xl px-4 py-3.5 border border-white/15 focus:border-ani-blue focus:ring-2 focus:ring-ani-blue/30 focus:outline-none text-sm font-semibold">
+                            <button type="submit" id="game-text-submit-btn" class="px-6 py-3.5 rounded-xl bg-ani-blue hover:bg-ani-blueDark text-white font-display font-bold text-sm transition-all flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-paper-plane"></i>
+                                <span>Valider</span>
+                            </button>
+                        </div>
+                        <p id="game-text-helper" class="text-[11px] text-ani-muted">Les accents et majuscules sont ignorés ; le prénom ou le nom seul peut suffire.</p>
+                    </form>
+
+                    <div id="game-answered-feedback" class="hidden p-4 rounded-xl bg-ani-input border border-white/10 text-center text-sm font-semibold"></div>
+                </div>
+
+                <div class="lg:col-span-4 glass-card rounded-2xl p-5 space-y-4">
+                    <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                        <h3 class="font-display font-bold text-base text-white flex items-center gap-2">
+                            <i class="fa-solid fa-ranking-star text-ani-gold"></i>
+                            <span>Classement en direct</span>
+                        </h3>
+                        <span id="game-answered-count" class="text-xs font-mono text-ani-muted">0/0 ont répondu</span>
+                    </div>
+                    <div id="game-live-leaderboard" class="space-y-2.5"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- VUE 5 : RÉVÉLATION DE MANCHE -->
+        <section id="view-reveal" class="hidden max-w-4xl mx-auto space-y-6 animate-pop">
+            <div class="glass-card rounded-2xl p-6 sm:p-8 border border-white/10 space-y-6">
+                <div class="flex flex-col sm:flex-row items-center gap-6 border-b border-white/10 pb-6">
+                    <img id="reveal-char-image" src="" alt="" class="w-28 h-40 rounded-xl object-cover border border-white/15 char-frame shrink-0">
+                    <div class="flex-1 text-center sm:text-left space-y-2">
+                        <span class="px-3 py-1 rounded-full bg-ani-green/15 border border-ani-green/30 text-ani-green text-xs font-extrabold uppercase tracking-wider">
+                            Personnage de la manche <span id="reveal-round-num">1</span>
+                        </span>
+                        <h2 id="reveal-char-name" class="font-display text-3xl sm:text-4xl font-black text-white">Nom du personnage</h2>
+                        <p id="reveal-subtitle-line" class="text-sm text-ani-muted">
+                            Tiré de <strong id="reveal-anime-title" class="text-ani-blue">Titre de l'animé</strong>
+                            <span id="reveal-source-user" class="text-xs ml-2 text-ani-muted/80"></span>
+                        </p>
+                    </div>
+                </div>
+
+                <div class="space-y-2.5">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-ani-muted">Résultats des joueurs sur cette manche</h3>
+                    <div id="reveal-players-results" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                </div>
+
+                <div class="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <span id="reveal-auto-next-text" class="text-xs text-ani-muted">Passage automatique à la suite...</span>
+                    <button type="button" id="host-next-round-btn" onclick="hostAdvanceFromReveal()" class="hidden w-full sm:w-auto px-6 py-3.5 rounded-xl bg-gradient-to-r from-ani-blue to-ani-purple hover:brightness-110 text-white font-display font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2">
+                        <span>Manche suivante</span>
+                        <i class="fa-solid fa-forward-step"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- VUE 6 : PODIUM FINAL -->
+        <section id="view-gameover" class="hidden max-w-4xl mx-auto space-y-8 animate-slide-up">
+            <div class="glass-card rounded-2xl p-6 sm:p-8 text-center space-y-6 border border-ani-gold/25">
+                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-ani-gold/15 border border-ani-gold/30 text-ani-gold text-xs font-extrabold uppercase tracking-wider">
+                    <i class="fa-solid fa-trophy"></i>
+                    <span>Partie terminée</span>
+                </div>
+                <h1 class="font-display text-3xl sm:text-5xl font-black text-white">Podium Final</h1>
+                <div id="podium-top3" class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end pt-4"></div>
+                <div id="final-full-ranking" class="text-left space-y-2 pt-4 border-t border-white/10"></div>
+                <div class="pt-4 flex flex-wrap items-center justify-center gap-3">
+                    <button type="button" id="host-replay-btn" onclick="hostReturnToLobby()" class="hidden px-6 py-3.5 rounded-xl bg-gradient-to-r from-ani-blue to-ani-purple hover:brightness-110 text-white font-display font-bold text-sm shadow-lg transition-all flex items-center gap-2">
+                        <i class="fa-solid fa-rotate-right"></i>
+                        <span>Rejouer dans ce salon</span>
+                    </button>
+                    <button type="button" onclick="leaveCurrentRoom()" class="px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-white font-display font-bold text-sm transition-all flex items-center gap-2">
+                        <i class="fa-solid fa-house"></i>
+                        <span>Retour à l'accueil</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="glass-card rounded-2xl p-6 space-y-4">
+                <h3 class="font-display font-bold text-lg text-white flex items-center gap-2">
+                    <i class="fa-solid fa-images text-ani-blue"></i>
+                    <span>Personnages de la partie</span>
+                </h3>
+                <div id="gameover-characters-grid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-4"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="border-t border-white/10 py-5 text-center text-xs text-ani-muted">
+        <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <span>AniQuiz Live — Données personnages via AniList GraphQL</span>
+            <span>Multijoueur temps réel propulsé par Firebase Firestore</span>
+        </div>
+    </footer>
+
+    <script type="module" src="./app.js"></script>
+</body>
+</html>
