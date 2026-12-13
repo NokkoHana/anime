@@ -312,6 +312,9 @@ function subscribeToRoom(code, isHost) {
         const data = snap.data();
         state.roomData = data;
         state.isHost = data.hostUid === state.user.uid;
+        if (data.phase === "lobby") {
+            renderLobbySettings(data);
+        }
         handleRoomStateChange(data);
     }, (err) => {
         console.error("Erreur écoute salon:", err);
@@ -459,8 +462,11 @@ function renderLobbySettings(room) {
     });
 
     document.getElementById("host-add-anilist-box").classList.toggle("hidden", !state.isHost);
-    document.getElementById("host-start-game-btn").classList.toggle("hidden", !state.isHost);
-    document.getElementById("guest-waiting-banner").classList.toggle("hidden", state.isHost);
+    const startBtn = document.getElementById("host-start-game-btn");
+    const waitBanner = document.getElementById("guest-waiting-banner");
+    if (startBtn) startBtn.classList.toggle("hidden", !state.isHost);
+    if (waitBanner) waitBanner.classList.toggle("hidden", state.isHost);
+
     document.getElementById("config-lock-badge").innerHTML = state.isHost
         ? `<i class="fa-solid fa-crown text-ani-gold mr-1"></i>Vous contrôlez les paramètres`
         : `<i class="fa-solid fa-lock mr-1"></i>Contrôlé par l'hôte`;
@@ -625,12 +631,22 @@ window.copyRoomInvite = function (type) {
     });
 };
 
-async function fetchAniList(query, variables) {
+async function fetchAniList(query, variables, attempt = 0) {
     const res = await fetch(ANILIST_ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify({ query, variables })
     });
+
+    if (res.status === 429 && attempt < 3) {
+        const retryAfterSec = Number(res.headers.get("Retry-After"));
+        const waitMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+            ? retryAfterSec * 1000
+            : 1200 * Math.pow(2, attempt);
+        await new Promise((r) => setTimeout(r, waitMs));
+        return fetchAniList(query, variables, attempt + 1);
+    }
+
     if (!res.ok) {
         throw new Error(`Erreur AniList HTTP ${res.status}`);
     }
@@ -673,6 +689,7 @@ async function getUserAnimeList(userName, statuses) {
     }
     return Array.from(mediaMap.values());
 }
+
 async function getAnimeCharacters(mediaId, roleFilter) {
     const query = `
         query ($mediaId: Int, $role: CharacterRole) {
@@ -722,6 +739,7 @@ async function getAnimeCharacters(mediaId, roleFilter) {
     }
     return runQuery("ALL");
 }
+
 function shuffleArray(arr) {
     const copy = [...arr];
     for (let i = copy.length - 1; i > 0; i--) {
@@ -735,8 +753,36 @@ window.startMultiplayerGame = async function () {
     sfx.click();
     if (!state.isHost || !state.roomCode) return;
 
+    const myInputAni = (document.getElementById("lobby-my-anilist-input")?.value || "").trim();
+    if (myInputAni && state.user) {
+        state.anilistUser = myInputAni;
+        localStorage.setItem("aniquiz_anilist", myInputAni);
+        await updateDoc(doc(db, "rooms", state.roomCode, "players", state.user.uid), {
+            anilistUser: myInputAni
+        });
+    }
+
     const cfg = state.roomData?.settings || {};
-    const pool = cfg.mergedAniListPool || [];
+    const extra = cfg.extraAniListUsers || [];
+    const playerUsers = state.players.map((p) => {
+        if (p.uid === state.user?.uid && myInputAni) return myInputAni;
+        return (p.anilistUser || "").trim();
+    }).filter(Boolean);
+
+    const seen = new Set();
+    const pool = [];
+    for (const u of [...playerUsers, ...extra]) {
+        const key = u.toLowerCase();
+        if (!seen.has(key)) {
+            seen.add(key);
+            pool.push(u);
+        }
+    }
+
+    await updateDoc(doc(db, "rooms", state.roomCode), {
+        "settings.mergedAniListPool": pool
+    });
+
     if (pool.length === 0) {
         showToast("Liste AniList manquante", "Ajoutez au moins un pseudo AniList (le vôtre ou un compte supplémentaire) avant de lancer.", "warn");
         return;
@@ -776,7 +822,7 @@ async function hostBuildAndStartDeck(room) {
         statusText.textContent = `Récupération des listes AniList (${pool.join(", ")})...`;
         progressBar.style.width = "20%";
 
-       const mediaMap = new Map();
+        const mediaMap = new Map();
         const failedUsers = [];
 
         for (const username of pool) {
@@ -801,7 +847,7 @@ async function hostBuildAndStartDeck(room) {
             throw new Error(`Aucun animé trouvé dans les listes sélectionnées.${detail}`);
         }
 
-        const sampledMedia = shuffleArray(allMedia).slice(0, Math.min(28, allMedia.length));
+        const sampledMedia = shuffleArray(allMedia).slice(0, Math.min(12, allMedia.length));
         statusText.textContent = `Extraction des personnages sur ${sampledMedia.length} animés...`;
         progressBar.style.width = "55%";
 
@@ -821,9 +867,11 @@ async function hostBuildAndStartDeck(room) {
                         });
                     }
                 }
-            } catch (_) {}
-            if (i % 4 === 0) {
-                await new Promise((r) => setTimeout(r, 120));
+            } catch (e) {
+                console.warn(`Personnages ignorés pour ${media.title}:`, e);
+            }
+            if (i < sampledMedia.length - 1) {
+                await new Promise((r) => setTimeout(r, 450));
             }
         }
 
@@ -863,8 +911,10 @@ async function hostBuildAndStartDeck(room) {
         });
     } catch (err) {
         console.error("Erreur génération deck:", err);
-        showToast("Erreur de préparation", err.message || "Impossible de générer la partie.", "error");
-        await updateDoc(doc(db, "rooms", state.roomCode), { phase: "lobby", skipVotes: [] });
+        showToast("Erreur de préparation", err?.message || "Impossible de générer la partie.", "error");
+        if (state.roomCode) {
+            await updateDoc(doc(db, "rooms", state.roomCode), { phase: "lobby", skipVotes: [] });
+        }
     }
 }
 
