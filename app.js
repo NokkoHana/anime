@@ -770,7 +770,9 @@ async function hostBuildAndStartDeck(room) {
         statusText.textContent = `Récupération des listes AniList (${pool.join(", ")})...`;
         progressBar.style.width = "20%";
 
-        const mediaMap = new Map();
+       const mediaMap = new Map();
+        const failedUsers = [];
+
         for (const username of pool) {
             try {
                 const list = await getUserAnimeList(username, statuses);
@@ -781,12 +783,16 @@ async function hostBuildAndStartDeck(room) {
                 }
             } catch (e) {
                 console.warn(`Impossible de charger la liste de ${username}:`, e);
+                failedUsers.push(username);
             }
         }
 
         const allMedia = Array.from(mediaMap.values());
-        if (allMedia.length < 2) {
-            throw new Error("Pas assez d'animés trouvés dans les listes sélectionnées.");
+        if (allMedia.length < 1) {
+            const detail = failedUsers.length
+                ? ` Vérifiez l'orthographe des comptes : ${failedUsers.join(", ")}.`
+                : " Cochez d'autres statuts (Terminés, En cours, À voir) ou ajoutez un compte AniList.";
+            throw new Error(`Aucun animé trouvé dans les listes sélectionnées.${detail}`);
         }
 
         const sampledMedia = shuffleArray(allMedia).slice(0, Math.min(28, allMedia.length));
