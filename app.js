@@ -642,6 +642,9 @@ async function fetchAniList(query, variables) {
 }
 
 async function getUserAnimeList(userName, statuses) {
+    const cleanName = String(userName || "").trim();
+    if (!cleanName) return [];
+
     const query = `
         query ($userName: String, $statuses: [MediaListStatus]) {
             MediaListCollection(userName: $userName, type: ANIME, status_in: $statuses) {
@@ -656,21 +659,20 @@ async function getUserAnimeList(userName, statuses) {
             }
         }
     `;
-    const data = await fetchAniList(query, { userName, statuses });
+    const data = await fetchAniList(query, { userName: cleanName, statuses });
     const mediaMap = new Map();
     const lists = data?.MediaListCollection?.lists || [];
     for (const list of lists) {
         for (const entry of list.entries || []) {
-            if (entry?.media?.id) {
-                const m = entry.media;
-                const title = m.title.english || m.title.romaji || m.title.native || "Animé inconnu";
+            const m = entry?.media;
+            if (m?.id) {
+                const title = m.title?.english || m.title?.romaji || m.title?.native || "Animé inconnu";
                 mediaMap.set(m.id, { id: m.id, title });
             }
         }
     }
     return Array.from(mediaMap.values());
 }
-
 async function getAnimeCharacters(mediaId, roleFilter) {
     const query = `
         query ($mediaId: Int, $role: CharacterRole) {
