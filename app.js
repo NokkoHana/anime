@@ -22,7 +22,8 @@ const state = {
     unsubPlayers: null,
     lastPhase: null,
     lastRoundIndex: -1,
-    isBuildingDeck: false
+    isBuildingDeck: false,
+    skipTriggeredForRound: -1
 };
 
 let app, auth, db;
@@ -217,6 +218,7 @@ window.handleCreateRoom = async function () {
             },
             roundIndex: 0,
             roundStartedAt: null,
+            skipVotes: [],
             deck: [],
             history: []
         });
@@ -329,6 +331,9 @@ function subscribeToRoom(code, isHost) {
 
         renderLobbyPlayers();
         renderGameLeaderboard();
+        if (state.roomData?.phase === "playing") {
+            renderSkipVoteButton(state.roomData, state.roomData.roundIndex ?? 0);
+        }
     });
 }
 
@@ -364,6 +369,7 @@ window.leaveCurrentRoom = async function (silent = false) {
     state.players = [];
     state.lastPhase = null;
     state.lastRoundIndex = -1;
+    state.skipTriggeredForRound = -1;
     updateHeaderSession();
     showView("view-home");
 };
@@ -375,6 +381,7 @@ async function handleRoomStateChange(room) {
     if (phase === "lobby") {
         state.lastPhase = "lobby";
         state.lastRoundIndex = -1;
+        state.skipTriggeredForRound = -1;
         showView("view-lobby");
         renderLobbySettings(room);
         renderLobbyPlayers();
@@ -400,6 +407,7 @@ async function handleRoomStateChange(room) {
         if (isNewRound) {
             setupRoundForPlayer(room, roundIdx);
         }
+        renderSkipVoteButton(room, roundIdx);
         renderGameLeaderboard();
         return;
     }
@@ -661,3 +669,663 @@ async function getUserAnimeList(userName, statuses) {
         }
     }
     return Array.from(mediaMap.values());
+}
+
+async function getAnimeCharacters(mediaId, roleFilter) {
+    const query = `
+        query ($mediaId: Int, $role: CharacterRole) {
+            Media(id: $mediaId) {
+                title { romaji english }
+                characters(role: $role, sort: [FAVOURITES_DESC, ID], perPage: 15) {
+                    edges {
+                        role
+                        node {
+                            id
+                            name { full native alternative }
+                            image { large medium }
+                        }
+                    }
+                }
+            }
+        }
+    `;
+    const variables = { mediaId };
+    if (roleFilter === "MAIN") variables.role = "MAIN";
+
+    const data = await fetchAniList(query, variables);
+    const animeTitle = data?.Media?.title?.english || data?.Media?.title?.romaji || "Animé";
+    const edges = data?.Media?.characters?.edges || [];
+
+    return edges
+        .map((e) => {
+            const node = e.node;
+            const img = node?.image?.large || node?.image?.medium;
+            const fullName = node?.name?.full;
+            if (!node?.id || !img || !fullName) return null;
+            return {
+                id: node.id,
+                name: fullName,
+                alternatives: node.name.alternative || [],
+                image: img,
+                role: e.role || "MAIN",
+                animeTitle
+            };
+        })
+        .filter(Boolean);
+}
+
+function shuffleArray(arr) {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+}
+
+window.startMultiplayerGame = async function () {
+    sfx.click();
+    if (!state.isHost || !state.roomCode) return;
+
+    const cfg = state.roomData?.settings || {};
+    const pool = cfg.mergedAniListPool || [];
+    if (pool.length === 0) {
+        showToast("Liste AniList manquante", "Ajoutez au moins un pseudo AniList (le vôtre ou un compte supplémentaire) avant de lancer.", "warn");
+        return;
+    }
+
+    for (const p of state.players) {
+        await updateDoc(doc(db, "rooms", state.roomCode, "players", p.uid), {
+            score: 0,
+            answeredRound: -1,
+            lastPointsEarned: 0,
+            lastAnswerCorrect: false,
+            lastAnswerLabel: "",
+            lastResponseTimeMs: null
+        });
+    }
+
+    await updateDoc(doc(db, "rooms", state.roomCode), {
+        phase: "building",
+        roundIndex: 0,
+        skipVotes: [],
+        deck: [],
+        history: []
+    });
+};
+
+async function hostBuildAndStartDeck(room) {
+    const cfg = room.settings || {};
+    const pool = cfg.mergedAniListPool || [];
+    const statuses = cfg.statuses || ["COMPLETED", "CURRENT"];
+    const roleFilter = cfg.roleFilter || "ALL";
+    const totalRounds = cfg.totalRounds || 10;
+
+    const statusText = document.getElementById("building-status-text");
+    const progressBar = document.getElementById("building-progress-bar");
+
+    try {
+        statusText.textContent = `Récupération des listes AniList (${pool.join(", ")})...`;
+        progressBar.style.width = "20%";
+
+        const mediaMap = new Map();
+        for (const username of pool) {
+            try {
+                const list = await getUserAnimeList(username, statuses);
+                for (const m of list) {
+                    if (!mediaMap.has(m.id)) {
+                        mediaMap.set(m.id, { ...m, sourceUser: username });
+                    }
+                }
+            } catch (e) {
+                console.warn(`Impossible de charger la liste de ${username}:`, e);
+            }
+        }
+
+        const allMedia = Array.from(mediaMap.values());
+        if (allMedia.length < 2) {
+            throw new Error("Pas assez d'animés trouvés dans les listes sélectionnées.");
+        }
+
+        const sampledMedia = shuffleArray(allMedia).slice(0, Math.min(28, allMedia.length));
+        statusText.textContent = `Extraction des personnages sur ${sampledMedia.length} animés...`;
+        progressBar.style.width = "55%";
+
+        const charPool = [];
+        const seenCharIds = new Set();
+
+        for (let i = 0; i < sampledMedia.length; i++) {
+            const media = sampledMedia[i];
+            try {
+                const chars = await getAnimeCharacters(media.id, roleFilter);
+                for (const c of chars) {
+                    if (!seenCharIds.has(c.id)) {
+                        seenCharIds.add(c.id);
+                        charPool.push({
+                            ...c,
+                            sourceUser: media.sourceUser
+                        });
+                    }
+                }
+            } catch (_) {}
+            if (i % 4 === 0) {
+                await new Promise((r) => setTimeout(r, 120));
+            }
+        }
+
+        if (charPool.length < 4) {
+            throw new Error("Pas assez de personnages trouvés pour créer un quiz.");
+        }
+
+        progressBar.style.width = "90%";
+        statusText.textContent = "Finalisation des manches...";
+
+        const chosen = shuffleArray(charPool).slice(0, Math.min(totalRounds, charPool.length));
+        const allNames = charPool.map((c) => c.name);
+
+        const deck = chosen.map((c) => {
+            const distractors = shuffleArray(allNames.filter((n) => n !== c.name)).slice(0, 3);
+            const options = shuffleArray([c.name, ...distractors]);
+            return {
+                id: c.id,
+                name: c.name,
+                alternatives: c.alternatives || [],
+                image: c.image,
+                role: c.role,
+                animeTitle: c.animeTitle,
+                sourceUser: c.sourceUser,
+                options
+            };
+        });
+
+        progressBar.style.width = "100%";
+        await updateDoc(doc(db, "rooms", state.roomCode), {
+            phase: "playing",
+            roundIndex: 0,
+            roundStartedAt: serverTimestamp(),
+            skipVotes: [],
+            deck,
+            history: []
+        });
+    } catch (err) {
+        console.error("Erreur génération deck:", err);
+        showToast("Erreur de préparation", err.message || "Impossible de générer la partie.", "error");
+        await updateDoc(doc(db, "rooms", state.roomCode), { phase: "lobby", skipVotes: [] });
+    }
+}
+
+function setupRoundForPlayer(room, roundIdx) {
+    const deck = room.deck || [];
+    const card = deck[roundIdx];
+    if (!card) return;
+
+    state.myAnswer = null;
+    state.usedHint = false;
+    state.skipTriggeredForRound = -1;
+    state.questionStartTime = Date.now();
+
+    const cfg = room.settings || {};
+    const totalRounds = deck.length;
+    const duration = cfg.roundDuration || 15;
+    const mode = cfg.mode === "text" ? "text" : "qcm";
+
+    document.getElementById("game-round-current").textContent = String(roundIdx + 1);
+    document.getElementById("game-round-total").textContent = String(totalRounds);
+
+    const me = state.players.find((p) => p.uid === state.user?.uid);
+    document.getElementById("game-my-score").textContent = `${me?.score || 0} pts`;
+
+    const imgEl = document.getElementById("game-char-image");
+    imgEl.src = card.image;
+    imgEl.alt = "Personnage à deviner";
+    document.getElementById("game-role-pill").textContent = card.role === "MAIN" ? "PRINCIPAL" : "SECONDAIRE";
+
+    const hintBtn = document.getElementById("game-hint-btn");
+    const hintBox = document.getElementById("game-hint-box");
+    hintBtn.disabled = false;
+    hintBtn.classList.remove("opacity-50", "cursor-not-allowed");
+    hintBox.classList.add("hidden");
+    document.getElementById("game-hint-anime").textContent = card.animeTitle;
+
+    const feedbackEl = document.getElementById("game-answered-feedback");
+    feedbackEl.classList.add("hidden");
+    feedbackEl.textContent = "";
+
+    const qcmBox = document.getElementById("game-qcm-container");
+    const textForm = document.getElementById("game-text-form");
+    const textInput = document.getElementById("game-text-input");
+    const textBtn = document.getElementById("game-text-submit-btn");
+
+    if (mode === "text") {
+        qcmBox.classList.add("hidden");
+        qcmBox.classList.remove("grid");
+        textForm.classList.remove("hidden");
+        textInput.value = "";
+        textInput.disabled = false;
+        textBtn.disabled = false;
+        setTimeout(() => textInput.focus(), 100);
+    } else {
+        textForm.classList.add("hidden");
+        qcmBox.classList.remove("hidden");
+        qcmBox.classList.add("grid");
+        qcmBox.innerHTML = (card.options || []).map((opt) => `
+            <button type="button" onclick="submitQcmAnswer('${escapeJsString(opt)}')" class="qcm-option-btn p-4 rounded-xl bg-ani-input hover:bg-ani-surfaceLight border border-white/10 hover:border-ani-blue text-left text-sm font-bold text-white transition-all flex items-center justify-between gap-2">
+                <span>${escapeHtml(opt)}</span>
+                <i class="fa-solid fa-chevron-right text-xs text-ani-muted"></i>
+            </button>
+        `).join("");
+    }
+
+    renderSkipVoteButton(room, roundIdx);
+    startRoundTimer(duration, roundIdx);
+}
+
+function getSkipThreshold(playerCount) {
+    if (playerCount <= 1) return 1;
+    return Math.floor(playerCount / 2) + 1;
+}
+
+function renderSkipVoteButton(room, roundIdx) {
+    const btn = document.getElementById("skip-round-btn");
+    const countEl = document.getElementById("skip-vote-count");
+    if (!btn || !countEl) return;
+
+    const totalPlayers = state.players.length || 1;
+    const threshold = getSkipThreshold(totalPlayers);
+    const votes = Array.isArray(room?.skipVotes) ? room.skipVotes : [];
+    const uid = state.user?.uid;
+    const hasVoted = uid ? votes.includes(uid) : false;
+
+    countEl.textContent = `${votes.length}/${threshold}`;
+    btn.disabled = !uid || hasVoted || room?.phase !== "playing";
+    btn.classList.toggle("border-ani-gold/60", hasVoted);
+    btn.classList.toggle("bg-ani-gold/15", hasVoted);
+    btn.classList.toggle("text-ani-gold", hasVoted);
+
+    if (
+        state.isHost &&
+        room?.phase === "playing" &&
+        room?.roundIndex === roundIdx &&
+        votes.length >= threshold &&
+        state.skipTriggeredForRound !== roundIdx
+    ) {
+        state.skipTriggeredForRound = roundIdx;
+        executeSkipToReveal(roundIdx);
+    }
+}
+
+window.voteSkipRound = async function () {
+    sfx.click();
+    if (!state.roomCode || !state.user || state.roomData?.phase !== "playing") return;
+    const uid = state.user.uid;
+    const currentVotes = Array.isArray(state.roomData.skipVotes) ? state.roomData.skipVotes : [];
+    if (currentVotes.includes(uid)) return;
+
+    try {
+        await updateDoc(doc(db, "rooms", state.roomCode), {
+            skipVotes: [...currentVotes, uid]
+        });
+    } catch (err) {
+        console.error("Erreur vote skip:", err);
+    }
+};
+
+async function executeSkipToReveal(roundIdx) {
+    if (!state.isHost || !state.roomCode || state.roomData?.phase !== "playing" || state.roomData?.roundIndex !== roundIdx) {
+        return;
+    }
+    if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+    }
+    if (!state.myAnswer) {
+        await recordPlayerAnswer(false, "Passé (vote)", 0);
+    }
+    await updateDoc(doc(db, "rooms", state.roomCode), {
+        phase: "reveal",
+        skipVotes: []
+    });
+}
+
+function startRoundTimer(durationSec, roundIdx) {
+    if (state.timerInterval) clearInterval(state.timerInterval);
+    const timerText = document.getElementById("game-timer-text");
+    const timerFill = document.getElementById("game-timer-bar-fill");
+
+    const updateDisplay = () => {
+        const elapsedSec = (Date.now() - state.questionStartTime) / 1000;
+        const remaining = Math.max(0, Math.ceil(durationSec - elapsedSec));
+        const pct = Math.max(0, Math.min(100, ((durationSec - elapsedSec) / durationSec) * 100));
+
+        timerText.textContent = `${remaining}s`;
+        timerText.className = remaining <= 4
+            ? "font-mono font-black text-xl text-ani-pink animate-pulse"
+            : "font-mono font-black text-xl text-white";
+        timerFill.style.height = `${pct}%`;
+
+        if (remaining > 0 && remaining <= 3 && !state.myAnswer) {
+            sfx.tick();
+        }
+
+        if (elapsedSec >= durationSec) {
+            clearInterval(state.timerInterval);
+            state.timerInterval = null;
+            if (!state.myAnswer) {
+                recordPlayerAnswer(false, "Temps écoulé", 0);
+            }
+            if (state.isHost && state.roomData?.phase === "playing" && state.roomData?.roundIndex === roundIdx) {
+                setTimeout(() => revealCurrentRound(roundIdx), 600);
+            }
+        }
+    };
+
+    updateDisplay();
+    state.timerInterval = setInterval(updateDisplay, 250);
+}
+
+window.requestHint = function () {
+    if (state.usedHint || state.myAnswer) return;
+    sfx.click();
+    state.usedHint = true;
+    const btn = document.getElementById("game-hint-btn");
+    btn.disabled = true;
+    btn.classList.add("opacity-50", "cursor-not-allowed");
+    document.getElementById("game-hint-box").classList.remove("hidden");
+};
+
+window.submitQcmAnswer = function (chosenOption) {
+    if (state.myAnswer) return;
+    const roundIdx = state.roomData?.roundIndex ?? 0;
+    const card = state.roomData?.deck?.[roundIdx];
+    if (!card) return;
+
+    const isCorrect = normalizeName(chosenOption) === normalizeName(card.name);
+    document.querySelectorAll(".qcm-option-btn").forEach((btn) => {
+        btn.disabled = true;
+        btn.classList.add("opacity-60");
+    });
+    recordPlayerAnswer(isCorrect, chosenOption, calculatePoints(isCorrect));
+};
+
+window.submitTextAnswer = function (event) {
+    event.preventDefault();
+    if (state.myAnswer) return;
+    const input = document.getElementById("game-text-input");
+    const guess = input.value.trim();
+    if (!guess) return;
+
+    const roundIdx = state.roomData?.roundIndex ?? 0;
+    const card = state.roomData?.deck?.[roundIdx];
+    if (!card) return;
+
+    const isCorrect = isGuessMatchingCharacter(guess, card);
+    input.disabled = true;
+    document.getElementById("game-text-submit-btn").disabled = true;
+    recordPlayerAnswer(isCorrect, guess, calculatePoints(isCorrect));
+};
+
+function calculatePoints(isCorrect) {
+    if (!isCorrect) return 0;
+    const durationMs = ((state.roomData?.settings?.roundDuration || 15) * 1000);
+    const elapsedMs = Math.max(0, Math.min(durationMs, Date.now() - (state.questionStartTime || Date.now())));
+    const speedRatio = Math.max(0.25, 1 - (elapsedMs / durationMs) * 0.75);
+    let pts = Math.round(1000 * speedRatio);
+    if (state.usedHint) pts = Math.round(pts * 0.7);
+    return Math.max(100, pts);
+}
+
+async function recordPlayerAnswer(isCorrect, answerLabel, pointsEarned) {
+    const roundIdx = state.roomData?.roundIndex ?? 0;
+    const responseTimeMs = Math.max(0, Date.now() - (state.questionStartTime || Date.now()));
+    state.myAnswer = { isCorrect, answerLabel, pointsEarned };
+
+    if (isCorrect) sfx.correct();
+    else sfx.wrong();
+
+    const fb = document.getElementById("game-answered-feedback");
+    fb.classList.remove("hidden");
+    if (isCorrect) {
+        fb.className = "p-4 rounded-xl bg-ani-green/15 border border-ani-green/35 text-center text-sm font-bold text-emerald-200";
+        fb.textContent = `Bonne réponse (+${pointsEarned} pts) ! En attente des autres joueurs...`;
+    } else {
+        fb.className = "p-4 rounded-xl bg-red-500/15 border border-red-500/35 text-center text-sm font-bold text-red-200";
+        fb.textContent = `${answerLabel === "Temps écoulé" ? "Temps écoulé !" : "Mauvaise réponse."} En attente des autres joueurs...`;
+    }
+
+    if (!state.roomCode || !state.user) return;
+    const me = state.players.find((p) => p.uid === state.user.uid);
+    const newScore = (me?.score || 0) + pointsEarned;
+    document.getElementById("game-my-score").textContent = `${newScore} pts`;
+
+    try {
+        await updateDoc(doc(db, "rooms", state.roomCode, "players", state.user.uid), {
+            score: newScore,
+            answeredRound: roundIdx,
+            lastPointsEarned: pointsEarned,
+            lastAnswerCorrect: isCorrect,
+            lastAnswerLabel: answerLabel,
+            lastResponseTimeMs: responseTimeMs
+        });
+    } catch (err) {
+        console.error("Erreur enregistrement réponse:", err);
+    }
+}
+
+function renderGameLeaderboard() {
+    const listEl = document.getElementById("game-live-leaderboard");
+    const countEl = document.getElementById("game-answered-count");
+    if (!listEl || !countEl) return;
+
+    const roundIdx = state.roomData?.roundIndex ?? 0;
+    const answeredCount = state.players.filter((p) => p.answeredRound === roundIdx).length;
+    countEl.textContent = `${answeredCount}/${state.players.length} ont répondu`;
+
+    listEl.innerHTML = state.players.map((p, idx) => {
+        const hasAnswered = p.answeredRound === roundIdx;
+        const statusBadge = hasAnswered
+            ? `<span class="px-2 py-0.5 rounded-md bg-ani-green/20 text-ani-green text-[11px] font-bold"><i class="fa-solid fa-check"></i></span>`
+            : `<span class="px-2 py-0.5 rounded-md bg-white/5 text-ani-muted text-[11px]"><i class="fa-regular fa-hourglass-half"></i></span>`;
+
+        return `
+            <div class="flex items-center justify-between p-3 rounded-xl bg-ani-input/80 border border-white/5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="font-mono text-xs font-bold text-ani-muted w-4">#${idx + 1}</span>
+                    <span class="font-bold text-sm text-white truncate">${escapeHtml(p.nickname)}</span>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                    <span class="font-display font-extrabold text-sm text-ani-blue">${p.score || 0}</span>
+                    ${statusBadge}
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    if (
+        state.isHost &&
+        state.roomData?.phase === "playing" &&
+        state.players.length > 0 &&
+        answeredCount >= state.players.length
+    ) {
+        setTimeout(() => revealCurrentRound(roundIdx), 500);
+    }
+}
+
+async function revealCurrentRound(roundIdx) {
+    if (!state.isHost || !state.roomCode || state.roomData?.phase !== "playing" || state.roomData?.roundIndex !== roundIdx) {
+        return;
+    }
+    await updateDoc(doc(db, "rooms", state.roomCode), {
+        phase: "reveal",
+        skipVotes: []
+    });
+}
+
+function renderRevealScreen(room, roundIdx) {
+    const card = room.deck?.[roundIdx];
+    if (!card) return;
+
+    document.getElementById("reveal-round-num").textContent = String(roundIdx + 1);
+    document.getElementById("reveal-char-image").src = card.image;
+    document.getElementById("reveal-char-image").alt = card.name;
+    document.getElementById("reveal-char-name").textContent = card.name;
+    document.getElementById("reveal-anime-title").textContent = card.animeTitle;
+    document.getElementById("reveal-source-user").textContent = card.sourceUser ? `(Liste de ${card.sourceUser})` : "";
+
+    const resEl = document.getElementById("reveal-players-results");
+    resEl.innerHTML = state.players.map((p) => {
+        const ok = p.answeredRound === roundIdx && p.lastAnswerCorrect;
+        const pts = p.answeredRound === roundIdx ? (p.lastPointsEarned || 0) : 0;
+        const label = p.answeredRound === roundIdx ? (p.lastAnswerLabel || "—") : "Pas de réponse";
+        return `
+            <div class="p-3.5 rounded-xl bg-ani-input border ${ok ? "border-ani-green/40" : "border-white/10"} flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <div class="font-bold text-sm text-white truncate">${escapeHtml(p.nickname)}</div>
+                    <div class="text-xs ${ok ? "text-ani-green" : "text-ani-muted"} truncate">${escapeHtml(label)}</div>
+                </div>
+                <div class="font-display font-black text-base ${ok ? "text-ani-green" : "text-ani-muted"} shrink-0">
+                    ${ok ? `+${pts}` : "0"} pts
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    const nextBtn = document.getElementById("host-next-round-btn");
+    const autoText = document.getElementById("reveal-auto-next-text");
+    const isLast = roundIdx + 1 >= (room.deck?.length || 0);
+    nextBtn.innerHTML = isLast
+        ? `<span>Voir le podium final</span><i class="fa-solid fa-trophy"></i>`
+        : `<span>Manche suivante</span><i class="fa-solid fa-forward-step"></i>`;
+
+    if (state.isHost) {
+        nextBtn.classList.remove("hidden");
+        autoText.textContent = "À vous de lancer la suite.";
+    } else {
+        nextBtn.classList.add("hidden");
+        autoText.textContent = "En attente de l'hôte pour passer à la suite...";
+    }
+}
+
+window.hostAdvanceFromReveal = async function () {
+    sfx.click();
+    if (!state.isHost || !state.roomCode || !state.roomData) return;
+    const currentIdx = state.roomData.roundIndex ?? 0;
+    const total = state.roomData.deck?.length || 0;
+
+    if (currentIdx + 1 >= total) {
+        await updateDoc(doc(db, "rooms", state.roomCode), { phase: "gameover", skipVotes: [] });
+    } else {
+        await updateDoc(doc(db, "rooms", state.roomCode), {
+            phase: "playing",
+            roundIndex: currentIdx + 1,
+            roundStartedAt: serverTimestamp(),
+            skipVotes: []
+        });
+    }
+};
+
+function renderGameOverScreen(room) {
+    sfx.fanfare();
+    const sorted = [...state.players].sort((a, b) => (b.score || 0) - (a.score || 0));
+
+    const podiumEl = document.getElementById("podium-top3");
+    const medals = [
+        { rank: 1, color: "text-ani-gold border-ani-gold/40 bg-ani-gold/10", icon: "fa-crown", order: "sm:order-2 sm:scale-105" },
+        { rank: 2, color: "text-slate-300 border-slate-400/30 bg-slate-400/10", icon: "fa-medal", order: "sm:order-1" },
+        { rank: 3, color: "text-amber-600 border-amber-600/30 bg-amber-600/10", icon: "fa-award", order: "sm:order-3" }
+    ];
+
+    podiumEl.innerHTML = sorted.slice(0, 3).map((p, idx) => {
+        const m = medals[idx];
+        return `
+            <div class="p-5 rounded-2xl border ${m.color} ${m.order} flex flex-col items-center space-y-2">
+                <i class="fa-solid ${m.icon} text-2xl"></i>
+                <span class="text-xs font-extrabold uppercase tracking-wider opacity-80">#${m.rank}</span>
+                <div class="font-display font-black text-lg text-white truncate max-w-full">${escapeHtml(p.nickname)}</div>
+                <div class="font-display font-black text-2xl ${m.color.split(" ")[0]}">${p.score || 0} pts</div>
+            </div>
+        `;
+    }).join("");
+
+    const fullRankEl = document.getElementById("final-full-ranking");
+    fullRankEl.innerHTML = sorted.map((p, idx) => `
+        <div class="flex items-center justify-between px-4 py-2.5 rounded-xl bg-ani-input/80 border border-white/5 text-sm">
+            <div class="flex items-center gap-3">
+                <span class="font-mono font-bold text-ani-muted">#${idx + 1}</span>
+                <span class="font-bold text-white">${escapeHtml(p.nickname)}</span>
+            </div>
+            <span class="font-display font-extrabold text-ani-blue">${p.score || 0} pts</span>
+        </div>
+    `).join("");
+
+    document.getElementById("host-replay-btn").classList.toggle("hidden", !state.isHost);
+
+    const gridEl = document.getElementById("gameover-characters-grid");
+    gridEl.innerHTML = (room.deck || []).map((c) => `
+        <div class="rounded-xl bg-ani-input border border-white/10 overflow-hidden flex flex-col">
+            <img src="${c.image}" alt="${escapeHtml(c.name)}" class="w-full h-36 object-cover">
+            <div class="p-2.5 space-y-0.5">
+                <div class="font-bold text-xs text-white truncate">${escapeHtml(c.name)}</div>
+                <div class="text-[11px] text-ani-muted truncate">${escapeHtml(c.animeTitle)}</div>
+            </div>
+        </div>
+    `).join("");
+}
+
+window.hostReturnToLobby = async function () {
+    sfx.click();
+    if (!state.isHost || !state.roomCode) return;
+    for (const p of state.players) {
+        await updateDoc(doc(db, "rooms", state.roomCode, "players", p.uid), {
+            score: 0,
+            answeredRound: -1,
+            lastPointsEarned: 0,
+            lastAnswerCorrect: false,
+            lastAnswerLabel: "",
+            lastResponseTimeMs: null
+        });
+    }
+    await updateDoc(doc(db, "rooms", state.roomCode), {
+        phase: "lobby",
+        roundIndex: 0,
+        skipVotes: [],
+        deck: []
+    });
+};
+
+function normalizeName(str) {
+    return (str || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+function isGuessMatchingCharacter(guess, card) {
+    const g = normalizeName(guess);
+    if (!g || g.length < 2) return false;
+    const candidates = [card.name, ...(card.alternatives || [])].filter(Boolean);
+
+    for (const cand of candidates) {
+        const n = normalizeName(cand);
+        if (!n) continue;
+        if (g === n) return true;
+        const parts = n.split(" ").filter((part) => part.length >= 3);
+        if (parts.some((part) => g === part)) return true;
+    }
+    return false;
+}
+
+function escapeHtml(str) {
+    return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+function escapeJsString(str) {
+    return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+}
