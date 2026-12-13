@@ -9,7 +9,6 @@ const firebaseConfig = {
 };
 
 const ANILIST_ENDPOINT = "https://graphql.anilist.co";
-const ANIMETHEMES_ENDPOINT = "https://api.animethemes.moe";
 
 tailwind.config = {
     darkMode: "class",
