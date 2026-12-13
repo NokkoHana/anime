@@ -678,7 +678,7 @@ async function getAnimeCharacters(mediaId, roleFilter) {
         query ($mediaId: Int, $role: CharacterRole) {
             Media(id: $mediaId) {
                 title { romaji english }
-                characters(role: $role, sort: [FAVOURITES_DESC, ID], perPage: 15) {
+                characters(role: $role, sort: [FAVOURITES_DESC, ID], perPage: 25) {
                     edges {
                         role
                         node {
@@ -691,31 +691,37 @@ async function getAnimeCharacters(mediaId, roleFilter) {
             }
         }
     `;
-    const variables = { mediaId };
-    if (roleFilter === "MAIN") variables.role = "MAIN";
 
-    const data = await fetchAniList(query, variables);
-    const animeTitle = data?.Media?.title?.english || data?.Media?.title?.romaji || "Animé";
-    const edges = data?.Media?.characters?.edges || [];
+    const runQuery = async (roleVal) => {
+        const variables = { mediaId };
+        if (roleVal === "MAIN") variables.role = "MAIN";
+        const data = await fetchAniList(query, variables);
+        const animeTitle = data?.Media?.title?.english || data?.Media?.title?.romaji || "Animé";
+        const edges = data?.Media?.characters?.edges || [];
+        return edges
+            .map((e) => {
+                const node = e.node;
+                const img = node?.image?.large || node?.image?.medium;
+                const fullName = node?.name?.full;
+                if (!node?.id || !img || !fullName) return null;
+                return {
+                    id: node.id,
+                    name: fullName,
+                    alternatives: node.name.alternative || [],
+                    image: img,
+                    role: e.role || "MAIN",
+                    animeTitle
+                };
+            })
+            .filter(Boolean);
+    };
 
-    return edges
-        .map((e) => {
-            const node = e.node;
-            const img = node?.image?.large || node?.image?.medium;
-            const fullName = node?.name?.full;
-            if (!node?.id || !img || !fullName) return null;
-            return {
-                id: node.id,
-                name: fullName,
-                alternatives: node.name.alternative || [],
-                image: img,
-                role: e.role || "MAIN",
-                animeTitle
-            };
-        })
-        .filter(Boolean);
+    const primary = await runQuery(roleFilter);
+    if (primary.length > 0 || roleFilter !== "MAIN") {
+        return primary;
+    }
+    return runQuery("ALL");
 }
-
 function shuffleArray(arr) {
     const copy = [...arr];
     for (let i = copy.length - 1; i > 0; i--) {
